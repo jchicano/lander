@@ -6,6 +6,10 @@
   --bone: #f4f3ee;
   --card-top: #313136;
   --card-bottom: #19191c;
+  --top-face-start: #313136;
+  --top-face-end: #232327;
+  --bottom-face-start: #1c1c1f;
+  --bottom-face-end: #29292d;
   display: flex;
   width: 100%;
   max-width: 100%;
@@ -105,13 +109,17 @@
 .flip-card__half--top {
   top: 0;
   border-radius: var(--radius) var(--radius) 0 0;
-  background: linear-gradient(180deg, #313136 0%, #232327 100%);
+  background: linear-gradient(180deg, var(--top-face-start) 0%, var(--top-face-end) 100%);
 }
 
 .flip-card__half--bottom {
   top: 50%;
   border-radius: 0 0 var(--radius) var(--radius);
-  background: linear-gradient(180deg, #1c1c1f 0%, #29292d 100%);
+  background: linear-gradient(
+    180deg,
+    var(--bottom-face-start) 0%,
+    var(--bottom-face-end) 100%
+  );
 }
 
 .flip-card__digit {
@@ -155,13 +163,17 @@
   inset: 0;
   overflow: hidden;
   backface-visibility: hidden;
-  background: linear-gradient(180deg, #35353a 0%, #242428 100%);
+  background: linear-gradient(180deg, var(--top-face-start) 0%, var(--top-face-end) 100%);
   border-radius: var(--radius) var(--radius) 0 0;
 }
 
 .flip-card__face--back {
   transform: rotateX(180deg);
-  background: linear-gradient(180deg, #26262a 0%, #303034 100%);
+  background: linear-gradient(
+    180deg,
+    var(--bottom-face-start) 0%,
+    var(--bottom-face-end) 100%
+  );
   border-radius: 0 0 var(--radius) var(--radius);
 }
 
