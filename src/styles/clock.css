@@ -1,0 +1,324 @@
+.home {
+  container-type: inline-size;
+}
+
+.clock {
+  --bone: #f4f3ee;
+  --card-top: #313136;
+  --card-bottom: #19191c;
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.clock__scale {
+  --n: 4;
+  --groups: 2;
+  --gap-factor: 0.06;
+  --group-gap-factor: 0.14;
+  --sep-factor: 0.32;
+  --meridiem-factor: 0;
+  --scale: 1;
+  --fit: max(1, var(--scale));
+  --available: min(calc(100vw - 3rem), 1600px);
+  --total: calc(
+    var(--n) + (var(--n) - var(--groups)) * var(--gap-factor) +
+      (var(--groups) - 1) * var(--group-gap-factor) + (var(--groups) - 1) * var(--sep-factor) +
+      var(--meridiem-factor)
+  );
+  --card-w: calc(var(--available) / var(--fit) / var(--total));
+  --card-h: calc(var(--card-w) / 0.72);
+  --digit-font: calc(var(--card-h) * 0.76);
+  --sep-w: calc(var(--card-w) * var(--sep-factor));
+  --sep-dot: calc(var(--card-w) * 0.07);
+  --gap: calc(var(--card-w) * var(--gap-factor));
+  --group-gap: calc(var(--card-w) * var(--group-gap-factor));
+  --radius: calc(var(--card-w) * 0.075);
+  --flip-duration: 500ms;
+  width: fit-content;
+  margin: 0 auto;
+  transform: scale(var(--scale));
+  transform-origin: center center;
+}
+
+@supports (container-type: inline-size) {
+  .clock__scale {
+    --available: min(100cqw, 94vw, 1600px);
+  }
+}
+
+.clock[data-seconds='true'] .clock__scale {
+  --n: 6;
+  --groups: 3;
+}
+
+.clock[data-format='12'] .clock__scale {
+  --meridiem-factor: 0.5;
+}
+
+.clock__time {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--group-gap);
+}
+
+.clock__group {
+  display: flex;
+  gap: var(--gap);
+}
+
+.flip-card__slot {
+  display: inline-block;
+  perspective: calc(var(--card-h) * 3.2);
+}
+
+.flip-card {
+  position: relative;
+  display: block;
+  width: var(--card-w);
+  height: var(--card-h);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--card-top) 0%, var(--card-bottom) 100%);
+  box-shadow:
+    0 calc(var(--card-h) * 0.04) calc(var(--card-h) * 0.12) rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.55);
+  transform-style: preserve-3d;
+}
+
+.flip-card__half {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 50%;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.flip-card__half--top {
+  top: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: linear-gradient(180deg, #313136 0%, #232327 100%);
+}
+
+.flip-card__half--bottom {
+  top: 50%;
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: linear-gradient(180deg, #1c1c1f 0%, #29292d 100%);
+}
+
+.flip-card__digit {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: var(--card-h);
+  line-height: var(--card-h);
+  font-size: var(--digit-font);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--bone);
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.06),
+    0 -1px 0 rgba(0, 0, 0, 0.6);
+}
+
+.flip-card__half--top .flip-card__digit {
+  top: 0;
+}
+
+.flip-card__half--bottom .flip-card__digit {
+  top: calc(var(--card-h) / -2);
+}
+
+.flip-card__flap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 50%;
+  z-index: 2;
+  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.flip-card__face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+  background: linear-gradient(180deg, #35353a 0%, #242428 100%);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.flip-card__face--back {
+  transform: rotateX(180deg);
+  background: linear-gradient(180deg, #26262a 0%, #303034 100%);
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.flip-card__face .flip-card__digit {
+  top: 0;
+}
+
+.flip-card__face--back .flip-card__digit {
+  top: calc(var(--card-h) / -2);
+}
+
+.flip-card__shade {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.55) 50%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+}
+
+.flip-card.is-flipping .flip-card__flap {
+  animation: flip-down var(--flip-duration) var(--ease) both;
+}
+
+.flip-card.is-flipping .flip-card__shade {
+  animation: shade-pulse var(--flip-duration) var(--ease) both;
+}
+
+.flip-card::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  z-index: 4;
+  transform: translateY(-50%);
+  background: rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+.flip-card__hinge {
+  position: absolute;
+  top: 50%;
+  z-index: 5;
+  width: calc(var(--card-w) * 0.055);
+  height: calc(var(--card-h) * 0.03);
+  border-radius: 999px;
+  transform: translateY(-50%);
+  background: linear-gradient(180deg, #6a6a6e 0%, #2c2c30 100%);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+
+.flip-card__hinge--left {
+  left: calc(var(--card-w) * 0.04);
+}
+
+.flip-card__hinge--right {
+  right: calc(var(--card-w) * 0.04);
+}
+
+.clock__sep {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--sep-dot) * 1.7);
+  width: var(--sep-w);
+}
+
+.clock__sep i {
+  display: block;
+  width: var(--sep-dot);
+  height: var(--sep-dot);
+  border-radius: 50%;
+  background: var(--bone);
+}
+
+.clock__meridiem {
+  align-self: center;
+  width: calc(var(--card-w) * 0.42);
+  margin-left: calc(var(--gap) * 0.5);
+  font-size: clamp(11px, calc(var(--card-h) * 0.08), 18px);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-align: left;
+  color: var(--muted);
+}
+
+.clock__date {
+  display: block;
+  margin-top: calc(var(--card-h) * 0.12);
+  font-size: clamp(10px, calc(var(--card-w) * 0.075), 18px);
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.clock[data-flaps='false'] .flip-card {
+  background: #242428;
+}
+
+.clock[data-flaps='false'] .flip-card__half,
+.clock[data-flaps='false'] .flip-card__face {
+  background: #242428;
+}
+
+.clock[data-flaps='false'] .flip-card::after,
+.clock[data-flaps='false'] .flip-card__hinge {
+  display: none;
+}
+
+@keyframes flip-down {
+  0% {
+    transform: rotateX(0deg);
+  }
+  100% {
+    transform: rotateX(-180deg);
+  }
+}
+
+@keyframes shade-pulse {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.clock--cascade .flip-card {
+  animation: cascade-in 480ms var(--ease) both;
+  animation-delay: calc(var(--i) * 90ms);
+}
+
+@keyframes cascade-in {
+  from {
+    transform: rotateX(-90deg);
+    opacity: 0.35;
+  }
+  to {
+    transform: rotateX(0deg);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clock--cascade .flip-card,
+  .flip-card.is-flipping .flip-card__flap,
+  .flip-card.is-flipping .flip-card__shade {
+    animation: none;
+  }
+}

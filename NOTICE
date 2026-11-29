@@ -1,0 +1,25 @@
+lander
+Copyright (c) 2026 jchicano
+
+This project is released under the MIT License. See LICENSE.
+
+Third-party inspiration
+-----------------------
+
+lander is an independent project. Its interface and behaviour are inspired by
+the following projects. It includes no assets from them and has no affiliation;
+the implementation is original TypeScript.
+
+- tilde — https://github.com/xvvvyz/tilde
+  By Cade Scroggins, released into the public domain under the Unlicense.
+  Inspired the keyboard-driven startpage: a search palette, a shortcut index,
+  and fast bookmark navigation.
+
+- Fliqlo — https://fliqlo.com/
+  Copyright (c) Yuji Adachi.
+  Inspired the flip-clock visual style. No Fliqlo code, fonts, images, or other
+  proprietary assets are included in this repository; the clock is an original
+  implementation built with HTML, CSS, and TypeScript.
+
+The MIT License applies only to the original code in this repository and does
+not grant any rights over the projects listed above.

@@ -1,0 +1,852 @@
+import { DEFAULT_SUGGESTIONS, SEARCH_ENGINES } from '../config.ts';
+import type { Link, Settings } from '../types.ts';
+import { createTranslator, type Translator } from '../settings/i18n.ts';
+import { isElement, isHtmlElement } from '../ui/dom.ts';
+import { createHistory, HISTORY_LIMIT, type QueryHistory } from './history.ts';
+import {
+  buildIndexSections,
+  groupByCategory,
+  hostOf,
+  normalizeText,
+  rankLinks,
+} from './links.ts';
+import { resolveEngine, resolveQuery, type QueryIntent, type ResolverContext } from './query-parser.ts';
+import {
+  createSuggestionLoader,
+  defaultSuggestionsFor,
+  mergeSuggestions,
+  type SuggestionLoader,
+} from './suggestions.ts';
+
+type RowKind = 'link' | 'command' | 'search' | 'history' | 'suggestion';
+
+interface PaletteRow {
+  /** Stable identity used to keep the selection across re-renders. */
+  key: string;
+  kind: RowKind;
+  title: string;
+  subtitle: string;
+  icon: string;
+  redirect: string;
+  newTab: boolean;
+  kbd?: string;
+  /** Query recorded in the history when this row is executed. */
+  history?: string;
+}
+
+interface PaletteSection {
+  title: string | null;
+  rows: PaletteRow[];
+}
+
+export interface PaletteOptions {
+  links: readonly Link[];
+  settings: Settings;
+  document?: Document;
+  window?: Window;
+  background?: HTMLElement;
+  /** Shared query history. Falls back to a private instance for standalone use. */
+  history?: QueryHistory;
+}
+
+function displayUrl(url: string): string {
+  return url.replace(/^https?:\/\//i, '');
+}
+
+function iconFor(link: Link): string {
+  return (link.key ?? link.name).slice(0, 1).toUpperCase();
+}
+
+function closestOption(target: EventTarget | null): HTMLElement | null {
+  if (isElement(target)) {
+    return target.closest<HTMLElement>('[data-row-index]');
+  }
+  return null;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!isHtmlElement(target)) return false;
+  if (target.isContentEditable) return true;
+  return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT';
+}
+
+export class Palette {
+  private readonly doc: Document;
+  private readonly win: Window | null;
+  private links: readonly Link[];
+  private settings: Settings;
+  private t: Translator;
+  private readonly history: QueryHistory;
+  private suggestions: SuggestionLoader;
+  private readonly background: HTMLElement | null;
+  private readonly root: HTMLDivElement;
+  private readonly panel: HTMLDivElement;
+  private readonly input: HTMLInputElement;
+  private readonly list: HTMLDivElement;
+
+  private rows: PaletteRow[] = [];
+  private selected = -1;
+  private isOpen = false;
+  private suppressed = false;
+  private remoteSuggestions: string[] = [];
+  private previousFocus: HTMLElement | null = null;
+  private suggestionToken = 0;
+
+  constructor(options: PaletteOptions) {
+    this.doc = options.document ?? document;
+    this.win = options.window ?? (typeof window === 'undefined' ? null : window);
+    this.links = options.links;
+    this.settings = options.settings;
+    this.t = createTranslator(this.settings.ui.language);
+    this.history = options.history ?? createHistory({ limit: HISTORY_LIMIT });
+    this.background = options.background ?? null;
+    this.suggestions = createSuggestionLoader({
+      enabled: this.settings.search.suggestions,
+      limit: this.settings.search.suggestionsLimit,
+      document: this.doc,
+    });
+
+    this.root = this.doc.createElement('div');
+    this.root.className = 'palette';
+    this.root.hidden = true;
+    this.root.addEventListener('pointerdown', this.onBackdropPointerDown);
+
+    this.panel = this.doc.createElement('div');
+    this.panel.className = 'palette__panel';
+    this.panel.setAttribute('role', 'dialog');
+    this.panel.setAttribute('aria-modal', 'true');
+    this.panel.setAttribute('aria-label', this.t('palette.label'));
+    this.panel.addEventListener('pointerdown', this.onPanelPointerDown);
+    this.panel.addEventListener('mousedown', this.onPanelPointerDown);
+
+    const field = this.doc.createElement('div');
+    field.className = 'palette__field';
+
+    const prompt = this.doc.createElement('span');
+    prompt.className = 'palette__prompt';
+    prompt.setAttribute('aria-hidden', 'true');
+    prompt.textContent = '›';
+
+    this.input = this.doc.createElement('input');
+    this.input.type = 'text';
+    this.input.className = 'palette__input';
+    this.input.placeholder = this.t('palette.placeholder');
+    this.input.autocomplete = 'off';
+    this.input.spellcheck = false;
+    this.input.setAttribute('role', 'combobox');
+    this.input.setAttribute('aria-expanded', 'false');
+    this.input.setAttribute('aria-autocomplete', 'list');
+    this.input.setAttribute('aria-haspopup', 'listbox');
+    this.input.setAttribute('aria-controls', 'palette-list');
+    this.input.setAttribute('enterkeyhint', 'go');
+    this.input.addEventListener('input', this.onInput);
+    this.input.addEventListener('keydown', this.onInputKeydown);
+
+    const esc = this.doc.createElement('kbd');
+    esc.className = 'palette__esc';
+    esc.setAttribute('aria-hidden', 'true');
+    esc.textContent = 'esc';
+
+    field.append(prompt, this.input, esc);
+
+    this.list = this.doc.createElement('div');
+    this.list.className = 'palette__list';
+    this.list.id = 'palette-list';
+    this.list.setAttribute('role', 'listbox');
+    this.list.setAttribute('aria-label', this.t('palette.results'));
+    this.list.addEventListener('mousemove', this.onListMouseMove);
+    this.list.addEventListener('mousedown', this.onListMouseDown);
+    this.list.addEventListener('click', this.onListClick);
+
+    this.panel.append(field, this.list);
+    this.root.appendChild(this.panel);
+
+    this.doc.addEventListener('keydown', this.onGlobalKeydown, true);
+  }
+
+  mount(parent?: HTMLElement): void {
+    (parent ?? this.doc.body).appendChild(this.root);
+  }
+
+  /** Replaces the link list, e.g. after the bookmarks editor persists. */
+  setLinks(links: readonly Link[]): void {
+    this.links = [...links];
+    if (this.isOpen) this.render();
+  }
+
+  /** Applies settings changes and refreshes translated labels when needed. */
+  setSettings(settings: Settings): void {
+    const languageChanged = settings.ui.language !== this.settings.ui.language;
+    const suggestionsChanged =
+      settings.search.suggestions !== this.settings.search.suggestions ||
+      settings.search.suggestionsLimit !== this.settings.search.suggestionsLimit;
+
+    this.settings = settings;
+
+    if (suggestionsChanged) {
+      this.suggestions.dispose();
+      this.suggestions = createSuggestionLoader({
+        enabled: settings.search.suggestions,
+        limit: settings.search.suggestionsLimit,
+        document: this.doc,
+      });
+      this.remoteSuggestions = [];
+    }
+
+    if (languageChanged) {
+      this.t = createTranslator(settings.ui.language);
+      this.panel.setAttribute('aria-label', this.t('palette.label'));
+      this.list.setAttribute('aria-label', this.t('palette.results'));
+      this.input.placeholder = this.t('palette.placeholder');
+    }
+
+    if (this.isOpen) this.render();
+  }
+
+  /** Prevents the palette from opening while another modal owns the page. */
+  setSuppressed(suppressed: boolean): void {
+    this.suppressed = suppressed;
+    if (suppressed) this.close();
+  }
+
+  destroy(): void {
+    this.doc.removeEventListener('keydown', this.onGlobalKeydown, true);
+    this.root.removeEventListener('pointerdown', this.onBackdropPointerDown);
+    this.panel.removeEventListener('pointerdown', this.onPanelPointerDown);
+    this.panel.removeEventListener('mousedown', this.onPanelPointerDown);
+    this.input.removeEventListener('input', this.onInput);
+    this.input.removeEventListener('keydown', this.onInputKeydown);
+    this.list.removeEventListener('mousemove', this.onListMouseMove);
+    this.list.removeEventListener('mousedown', this.onListMouseDown);
+    this.list.removeEventListener('click', this.onListClick);
+    this.suggestionToken += 1;
+    this.suggestions.dispose();
+    this.rows = [];
+    this.selected = -1;
+    this.isOpen = false;
+    this.previousFocus = null;
+    this.setBackgroundInert(false);
+    this.root.remove();
+  }
+
+  open(options: { query?: string; index?: boolean } = {}): void {
+    const value = options.index ? '' : (options.query ?? '');
+
+    if (this.isOpen) {
+      this.setQuery(value);
+      return;
+    }
+
+    const active = this.doc.activeElement;
+    this.previousFocus = isHtmlElement(active) && active !== this.doc.body ? active : null;
+    this.isOpen = true;
+    this.root.hidden = false;
+    this.setBackgroundInert(true);
+    this.input.value = value;
+    this.remoteSuggestions = [];
+    this.render();
+    this.input.focus({ preventScroll: true });
+    this.moveCaretToEnd();
+    this.requestSuggestions(value.trim());
+  }
+
+  close(): void {
+    if (!this.isOpen) return;
+
+    this.isOpen = false;
+    this.root.hidden = true;
+    this.selected = -1;
+    this.suggestionToken += 1;
+    this.suggestions.dispose();
+    this.setBackgroundInert(false);
+
+    const target = this.previousFocus;
+    this.previousFocus = null;
+    if (target && target.isConnected) {
+      target.focus({ preventScroll: true });
+    } else {
+      this.input.blur();
+    }
+  }
+
+  private setBackgroundInert(inert: boolean): void {
+    if (!this.background) return;
+    this.background.inert = inert;
+    if (inert) {
+      this.background.setAttribute('aria-hidden', 'true');
+    } else {
+      this.background.removeAttribute('aria-hidden');
+    }
+  }
+
+  private moveCaretToEnd(): void {
+    const end = this.input.value.length;
+    this.input.setSelectionRange(end, end);
+  }
+
+  private setQuery(value: string): void {
+    this.input.value = value;
+    this.remoteSuggestions = [];
+    this.suggestionToken += 1;
+    this.suggestions.dispose();
+    this.render();
+    this.input.focus({ preventScroll: true });
+    this.moveCaretToEnd();
+    this.requestSuggestions(value.trim());
+  }
+
+  private readonly onGlobalKeydown = (event: KeyboardEvent): void => {
+    if (this.suppressed || this.isOpen || event.defaultPrevented || event.isComposing) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if ([...event.key].length !== 1) return;
+    // Space is printable but opening the palette with it is not useful; `~` is
+    // reserved for the settings panel in the next phase.
+    if (event.key === ' ' || event.key === '~') return;
+    if (isEditableTarget(event.target)) return;
+
+    event.preventDefault();
+    if (event.key === '?') this.open({ index: true });
+    else this.open({ query: event.key });
+  };
+
+  private readonly onInput = (): void => {
+    this.remoteSuggestions = [];
+    this.suggestionToken += 1;
+    this.suggestions.dispose();
+    this.render();
+    this.list.scrollTop = 0;
+
+    const query = this.input.value.trim();
+    if (this.maybeInstantRedirect(query)) return;
+    this.requestSuggestions(query);
+  };
+
+  private readonly onInputKeydown = (event: KeyboardEvent): void => {
+    if (event.isComposing) return;
+
+    if (event.ctrlKey && !event.metaKey && !event.altKey) {
+      const key = event.key.toLowerCase();
+      if (key === 'n') {
+        event.preventDefault();
+        this.move(1);
+        return;
+      }
+      if (key === 'p') {
+        event.preventDefault();
+        this.move(-1);
+        return;
+      }
+    }
+
+    switch (event.key) {
+      case 'ArrowDown':
+        event.preventDefault();
+        this.move(1);
+        break;
+      case 'ArrowUp':
+        event.preventDefault();
+        this.move(-1);
+        break;
+      case 'Tab':
+        event.preventDefault();
+        this.move(event.shiftKey ? -1 : 1);
+        break;
+      case 'Home':
+        event.preventDefault();
+        this.select(0);
+        break;
+      case 'End':
+        event.preventDefault();
+        this.select(this.rows.length - 1);
+        break;
+      case 'PageUp':
+        event.preventDefault();
+        this.page(-1);
+        break;
+      case 'PageDown':
+        event.preventDefault();
+        this.page(1);
+        break;
+      case 'Enter':
+        event.preventDefault();
+        this.executeSelected();
+        break;
+      case 'Escape':
+        event.preventDefault();
+        this.handleEscape();
+        break;
+      default:
+        break;
+    }
+  };
+
+  private readonly onBackdropPointerDown = (event: PointerEvent): void => {
+    if (event.target === this.root) this.close();
+  };
+
+  /**
+   * Keeps the input focused when the user clicks any non-option part of the
+   * panel (group titles, list gaps, empty state, prompt or kbd). Otherwise the
+   * default mousedown blurs the input while the palette stays open, leaving the
+   * global keydown handler inert until the input is focused again.
+   */
+  private readonly onPanelPointerDown = (event: Event): void => {
+    if (event.target === this.input || !this.isOpen) return;
+
+    event.preventDefault();
+    this.input.focus({ preventScroll: true });
+  };
+
+  private readonly onListMouseMove = (event: MouseEvent): void => {
+    const option = closestOption(event.target);
+    if (!option) return;
+
+    const index = Number(option.dataset.rowIndex);
+    if (Number.isInteger(index) && index !== this.selected) this.select(index);
+  };
+
+  private readonly onListMouseDown = (event: MouseEvent): void => {
+    if (closestOption(event.target)) event.preventDefault();
+  };
+
+  private readonly onListClick = (event: MouseEvent): void => {
+    const option = closestOption(event.target);
+    if (!option) return;
+
+    const index = Number(option.dataset.rowIndex);
+    if (!Number.isInteger(index)) return;
+
+    this.select(index, false);
+    this.execute(index);
+  };
+
+  private handleEscape(): void {
+    if (this.input.value.trim().length > 0) {
+      this.input.value = '';
+      this.remoteSuggestions = [];
+      this.suggestionToken += 1;
+      this.suggestions.dispose();
+      this.render();
+      this.input.focus({ preventScroll: true });
+      return;
+    }
+
+    this.close();
+  }
+
+  /**
+   * Follows an exact shortcut key immediately, matching tilde's
+   * `instantRedirect`. URLs and partial domains always wait for Enter so
+   * typing does not navigate mid-keystroke. The option is off by default.
+   */
+  private maybeInstantRedirect(query: string): boolean {
+    if (!this.settings.search.instantRedirect || !query) return false;
+
+    const intent = resolveQuery(query, this.context());
+    if (intent.kind === 'link' && intent.redirect) {
+      this.navigate(intent.redirect, intent.newTab);
+      return true;
+    }
+
+    return false;
+  }
+
+  private requestSuggestions(query: string): void {
+    if (!this.settings.search.suggestions || query.length < 2) return;
+
+    const intent = resolveQuery(query, this.context());
+    if (intent.kind !== 'search') return;
+
+    const token = ++this.suggestionToken;
+    void this.suggestions.load(query).then((values) => {
+      if (!this.isOpen || token !== this.suggestionToken) return;
+      if (this.input.value.trim() !== query) return;
+
+      this.remoteSuggestions = values;
+      this.render();
+    });
+  }
+
+  private executeSelected(): void {
+    const row = this.rows[this.selected];
+    if (row) {
+      this.executeRow(row);
+      return;
+    }
+
+    this.commit(resolveQuery(this.input.value, this.context()));
+  }
+
+  private execute(index: number): void {
+    const row = this.rows[index];
+    if (row) this.executeRow(row);
+  }
+
+  private executeRow(row: PaletteRow): void {
+    if (row.history) this.history.add(row.history);
+    this.navigate(row.redirect, row.newTab);
+  }
+
+  private commit(intent: QueryIntent): void {
+    if (!intent.redirect) return;
+
+    if (intent.kind === 'search' || intent.kind === 'link-search' || intent.kind === 'link-path') {
+      if (intent.raw) this.history.add(intent.raw);
+    }
+
+    this.navigate(intent.redirect, intent.newTab);
+  }
+
+  private navigate(url: string, newTab: boolean): void {
+    this.close();
+
+    if (newTab) {
+      this.win?.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+
+    this.win?.location.assign(url);
+  }
+
+  private context(): ResolverContext {
+    return {
+      links: this.links,
+      engines: SEARCH_ENGINES,
+      search: this.settings.search,
+    };
+  }
+
+  private render(): void {
+    const previousKey = this.rows[this.selected]?.key;
+    const sections = this.dedupeSections(this.buildSections());
+
+    this.rows = sections.flatMap((section) => section.rows);
+    this.renderSections(sections);
+    this.selected = -1;
+    this.input.removeAttribute('aria-activedescendant');
+    this.input.setAttribute('aria-expanded', this.rows.length > 0 ? 'true' : 'false');
+
+    if (this.rows.length === 0) return;
+
+    const found = previousKey
+      ? this.rows.findIndex((row) => row.key === previousKey)
+      : -1;
+    this.select(found >= 0 ? found : 0);
+  }
+
+  private buildSections(): PaletteSection[] {
+    const raw = this.input.value;
+    const trimmed = raw.trim();
+
+    if (!trimmed || trimmed === '?') {
+      return buildIndexSections(this.links, {
+        fallbackCategory: this.t('palette.other'),
+      }).map((section) => ({
+        title: section.title,
+        rows: section.links.map((link) => this.linkRow(link)),
+      }));
+    }
+
+    const intent = resolveQuery(raw, this.context());
+    const sections: PaletteSection[] = [];
+    const actions: PaletteRow[] = [];
+
+    if (intent.kind === 'link-path' && intent.link && intent.redirect) {
+      actions.push(this.pathRow(intent.link, intent.redirect, intent.query ?? ''));
+    }
+    if (intent.kind === 'link-search' && intent.link && intent.redirect && intent.query) {
+      actions.push(this.commandRow(intent.link, intent.redirect, intent.query));
+    }
+    if (actions.length > 0) sections.push({ title: null, rows: actions });
+
+    const ranked = rankLinks(trimmed, this.links);
+    for (const group of groupByCategory(ranked, this.t('palette.other'))) {
+      sections.push({
+        title: group.title,
+        rows: group.links.map((link) => this.linkRow(link)),
+      });
+    }
+
+    const recent = this.historyRows(trimmed);
+    if (recent.length > 0) {
+      sections.push({ title: this.t('palette.recent'), rows: recent });
+    }
+
+    const suggestions = this.suggestionRows(trimmed);
+    if (suggestions.length > 0) {
+      sections.push({ title: this.t('palette.suggestions'), rows: suggestions });
+    }
+
+    const search = this.searchRow(trimmed, intent);
+    if (search) sections.push({ title: null, rows: [search] });
+
+    return sections;
+  }
+
+  private historyRows(query: string): PaletteRow[] {
+    const needle = normalizeText(query);
+    const rows: PaletteRow[] = [];
+
+    for (const entry of this.history.list(3)) {
+      const text = normalizeText(entry.query);
+      if (text === needle || !text.includes(needle)) continue;
+
+      const intent = resolveQuery(entry.query, this.context());
+      if (!intent.redirect) continue;
+
+      rows.push({
+        key: normalizeText(intent.redirect),
+        kind: 'history',
+        title: entry.query,
+        subtitle: this.describeIntent(intent),
+        icon: '↺',
+        redirect: intent.redirect,
+        newTab: intent.newTab,
+        history: intent.kind === 'url' ? undefined : entry.query,
+      });
+    }
+
+    return rows;
+  }
+
+  private suggestionRows(query: string): PaletteRow[] {
+    const defaults = defaultSuggestionsFor(query, DEFAULT_SUGGESTIONS);
+    const merged = mergeSuggestions(
+      defaults,
+      this.remoteSuggestions,
+      this.settings.search.suggestionsLimit,
+    );
+    const needle = normalizeText(query);
+    const rows: PaletteRow[] = [];
+
+    for (const value of merged) {
+      if (!value || normalizeText(value) === needle) continue;
+
+      const intent = resolveQuery(value, this.context());
+      if (!intent.redirect) continue;
+
+      rows.push({
+        key: normalizeText(intent.redirect),
+        kind: 'suggestion',
+        title: value,
+        subtitle: this.describeIntent(intent),
+        icon: '→',
+        redirect: intent.redirect,
+        newTab: intent.newTab,
+        history: intent.kind === 'url' || intent.kind === 'link' ? undefined : value,
+      });
+    }
+
+    return rows;
+  }
+
+  private searchRow(query: string, intent: QueryIntent): PaletteRow | null {
+    if (!query) return null;
+    if (
+      intent.kind === 'url' ||
+      intent.kind === 'link' ||
+      intent.kind === 'link-path' ||
+      intent.kind === 'link-search'
+    ) {
+      return null;
+    }
+
+    const engine = resolveEngine(this.context()).definition;
+    const redirect =
+      intent.kind === 'search' && intent.redirect
+        ? intent.redirect
+        : engine.url.replace('{}', encodeURIComponent(query));
+
+    return {
+      key: normalizeText(redirect),
+      kind: 'search',
+      title: this.t('palette.search', { query, engine: engine.name }),
+      subtitle: hostOf(redirect) || engine.name,
+      icon: '⌕',
+      redirect,
+      newTab: this.settings.search.newTab,
+      history: query,
+    };
+  }
+
+  private describeIntent(intent: QueryIntent): string {
+    if (intent.kind === 'url' && intent.redirect) return hostOf(intent.redirect);
+    if (intent.link) return intent.link.name;
+    if (intent.kind === 'search') {
+      return resolveEngine(this.context()).definition.name;
+    }
+    return intent.redirect ? hostOf(intent.redirect) : '';
+  }
+
+  private linkRow(link: Link): PaletteRow {
+    const host = hostOf(link.url);
+    const subtitle = link.category ? `${link.category} · ${host}` : host;
+
+    return {
+      key: normalizeText(link.url),
+      kind: 'link',
+      title: link.name,
+      subtitle,
+      icon: iconFor(link),
+      redirect: link.url,
+      newTab: this.settings.search.newTab,
+      kbd: link.key,
+    };
+  }
+
+  private pathRow(link: Link, redirect: string, path: string): PaletteRow {
+    return {
+      key: normalizeText(redirect),
+      kind: 'link',
+      title: link.name,
+      subtitle: displayUrl(redirect),
+      icon: iconFor(link),
+      redirect,
+      newTab: this.settings.search.newTab,
+      kbd: link.key,
+      history: link.key ? `${link.key}/${path}` : path,
+    };
+  }
+
+  private commandRow(link: Link, redirect: string, query: string): PaletteRow {
+    return {
+      key: normalizeText(redirect),
+      kind: 'command',
+      title: this.t('palette.searchIn', { query, name: link.name }),
+      subtitle: displayUrl(redirect),
+      icon: iconFor(link),
+      redirect,
+      newTab: this.settings.search.newTab,
+      history: link.key ? `${link.key}:${query}` : query,
+    };
+  }
+
+  private dedupeSections(sections: PaletteSection[]): PaletteSection[] {
+    const seen = new Set<string>();
+    const result: PaletteSection[] = [];
+
+    for (const section of sections) {
+      const rows = section.rows.filter((row) => {
+        if (seen.has(row.key)) return false;
+        seen.add(row.key);
+        return true;
+      });
+      if (rows.length > 0) result.push({ title: section.title, rows });
+    }
+
+    return result;
+  }
+
+  private renderSections(sections: PaletteSection[]): void {
+    this.list.textContent = '';
+    let index = 0;
+    let groupIndex = 0;
+
+    for (const section of sections) {
+      if (section.rows.length === 0) continue;
+
+      const group = this.doc.createElement('div');
+      group.className = 'palette__group';
+
+      if (section.title) {
+        const title = this.doc.createElement('div');
+        title.className = 'palette__group-title';
+        title.id = `palette-group-${groupIndex++}`;
+        title.textContent = section.title;
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-labelledby', title.id);
+        group.appendChild(title);
+      }
+
+      for (const row of section.rows) {
+        group.appendChild(this.createOption(row, index));
+        index += 1;
+      }
+
+      this.list.appendChild(group);
+    }
+
+    if (index === 0) {
+      const empty = this.doc.createElement('p');
+      empty.className = 'palette__empty';
+      empty.textContent = this.t('palette.empty');
+      this.list.appendChild(empty);
+    }
+  }
+
+  private createOption(row: PaletteRow, index: number): HTMLElement {
+    const option = this.doc.createElement('div');
+    option.className = 'palette__option';
+    option.id = `palette-option-${index}`;
+    option.dataset.rowIndex = String(index);
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', 'false');
+
+    const icon = this.doc.createElement('span');
+    icon.className = 'palette__icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = row.icon;
+
+    const body = this.doc.createElement('span');
+    body.className = 'palette__body';
+
+    const title = this.doc.createElement('span');
+    title.className = 'palette__title';
+    title.textContent = row.title;
+    body.appendChild(title);
+
+    if (row.subtitle) {
+      const subtitle = this.doc.createElement('span');
+      subtitle.className = 'palette__subtitle';
+      subtitle.textContent = row.subtitle;
+      body.appendChild(subtitle);
+    }
+
+    option.append(icon, body);
+
+    if (row.kbd) {
+      const kbd = this.doc.createElement('kbd');
+      kbd.className = 'palette__kbd';
+      kbd.textContent = row.kbd;
+      option.appendChild(kbd);
+    }
+
+    return option;
+  }
+
+  private select(index: number, scroll = true): void {
+    if (index < 0 || index >= this.rows.length) return;
+
+    this.selected = index;
+    const options = this.list.querySelectorAll<HTMLElement>('[data-row-index]');
+    let active: HTMLElement | null = null;
+
+    for (const option of options) {
+      const isSelected = Number(option.dataset.rowIndex) === index;
+      option.classList.toggle('is-selected', isSelected);
+      option.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      if (isSelected) active = option;
+    }
+
+    if (!active) return;
+
+    this.input.setAttribute('aria-activedescendant', active.id);
+    if (scroll) active.scrollIntoView({ block: 'nearest' });
+  }
+
+  private move(delta: number): void {
+    const count = this.rows.length;
+    if (count === 0) return;
+
+    const current = this.selected < 0 ? 0 : this.selected;
+    this.select((current + delta + count) % count);
+  }
+
+  private page(direction: -1 | 1): void {
+    if (this.rows.length === 0) return;
+
+    const current = this.selected < 0 ? 0 : this.selected;
+    const next = Math.min(this.rows.length - 1, Math.max(0, current + direction * 5));
+    this.select(next);
+  }
+}
