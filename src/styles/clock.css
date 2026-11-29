@@ -81,7 +81,6 @@
 .flip-card__slot {
   position: relative;
   display: inline-block;
-  isolation: isolate;
   perspective: calc(var(--card-h) * 3.2);
 }
 
@@ -187,26 +186,8 @@
   top: calc(var(--card-h) / -2);
 }
 
-.flip-card__shade {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  background: linear-gradient(
-    180deg,
-    rgba(0, 0, 0, 0) 0%,
-    rgba(0, 0, 0, 0.55) 50%,
-    rgba(0, 0, 0, 0) 100%
-  );
-  opacity: 0;
-  pointer-events: none;
-}
-
 .flip-card.is-flipping .flip-card__flap {
   animation: flip-down var(--flip-duration) var(--ease) both;
-}
-
-.flip-card.is-flipping .flip-card__shade {
-  animation: shade-pulse var(--flip-duration) var(--ease) both;
 }
 
 .flip-card::after {
@@ -304,16 +285,6 @@
   }
 }
 
-@keyframes shade-pulse {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 0.5;
-  }
-}
-
 .clock--cascade .flip-card {
   animation: cascade-in 480ms var(--ease) both;
   animation-delay: calc(var(--i) * 90ms);
@@ -332,8 +303,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .clock--cascade .flip-card,
-  .flip-card.is-flipping .flip-card__flap,
-  .flip-card.is-flipping .flip-card__shade {
+  .flip-card.is-flipping .flip-card__flap {
     animation: none;
   }
 }

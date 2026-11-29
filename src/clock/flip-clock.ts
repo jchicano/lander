@@ -295,15 +295,12 @@ export class FlipClock {
     back.appendChild(backDigit);
     flap.append(front, back);
 
-    const shade = document.createElement('span');
-    shade.className = 'flip-card__shade';
-
     const hingeLeft = document.createElement('span');
     hingeLeft.className = 'flip-card__hinge flip-card__hinge--left';
     const hingeRight = document.createElement('span');
     hingeRight.className = 'flip-card__hinge flip-card__hinge--right';
 
-    card.append(upper, lower, flap, shade);
+    card.append(upper, lower, flap);
     slot.appendChild(card);
     // Hinges live outside the card's 3D context so the rotating flap cannot
     // cover their lower half during the flip.
