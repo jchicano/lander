@@ -79,7 +79,9 @@
 }
 
 .flip-card__slot {
+  position: relative;
   display: inline-block;
+  isolation: isolate;
   perspective: calc(var(--card-h) * 3.2);
 }
 
@@ -223,10 +225,11 @@
 .flip-card__hinge {
   position: absolute;
   top: 50%;
-  z-index: 5;
+  z-index: 10;
   width: calc(var(--card-w) * 0.055);
   height: calc(var(--card-h) * 0.03);
   border-radius: 999px;
+  pointer-events: none;
   transform: translateY(-50%);
   background: linear-gradient(180deg, #6a6a6e 0%, #2c2c30 100%);
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
