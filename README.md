@@ -1,120 +1,120 @@
 # lander
 
-Startpage personal con un reloj flip inspirado en Fliqlo y la mecánica de
-teclado de tilde. Vite + TypeScript, sin frameworks ni dependencias de runtime.
+A personal startpage with a Fliqlo-inspired flip clock and tilde's keyboard
+mechanics. Built with Vite + TypeScript, without frameworks or runtime
+dependencies.
 
-![lander: reloj flip y fecha sobre fondo negro](docs/screenshot.png)
+![lander: flip clock and date on a black background](docs/screenshot.png)
 
-> **Estado preliminar.** La versión pública está en construcción: el reloj, la
-> paleta, los ajustes y el editor de marcadores ya funcionan, pero la API y los
-> datos guardados pueden cambiar antes de la versión 1.0.
+> **Preliminary version.** The public version is a work in progress: the clock,
+> palette, settings and bookmark editor already work, but the API and stored
+> data may change before version 1.0.
 
-lander ocupa toda la ventana con un reloj flip grande y la fecha debajo. No hay
-barra de direcciones ni menús visibles: al escribir se abre una paleta de
-búsqueda que entiende URLs, dominios, atajos de marcadores e historial.
+lander fills the window with a large flip clock and the date below. There is no
+visible address bar or menu: typing opens a search palette that understands
+URLs, domains, bookmark shortcuts and history.
 
-## Uso
+## Usage
 
-- **Escribe** cualquier letra para abrir la paleta y buscar. También puedes
-  pulsar `?` para ver el índice de marcadores.
-- **`?`** abre el índice de atajos y categorías.
-- **`~`** o **`Ctrl+,`** (`Cmd+,` en macOS) abren y cierran los ajustes.
-- **Clic en el reloj** alterna la visibilidad de los segundos. El cambio se
-  guarda en los ajustes.
-- **En la paleta**: flechas o `Tab` para moverte, `Enter` para abrir, `Esc`
-  para borrar la consulta y, si ya está vacía, cerrar. `Ctrl+N` / `Ctrl+P`
-  también navegan por la lista.
-- **En los ajustes**: `Tab` queda atrapado dentro del panel, `Esc` lo cierra y
-  el foco vuelve al elemento desde el que se abrió.
-- **Enlaces directos**: `https://tu-dominio/?q=react` resuelve la consulta y
-  navega; si no se puede resolver, abre la paleta con el texto cargado. El
-  descriptor OpenSearch de `public/opensearch.xml` permite añadir lander como
-  buscador del navegador.
+- **Type** any letter to open the palette and search. Press `?` to open the
+  bookmark index.
+- **`?`** opens the bookmark index: every bookmark grouped by category, with
+  its shortcut key, scrollable.
+- **`~`** or **`Ctrl+,`** (**Cmd+,** on macOS) open and close settings.
+- **Click the clock** to toggle seconds. The change is saved in settings.
+- **In the palette:** arrows or `Tab` move, `Enter` opens, `Esc` clears the
+  query and then closes. `Ctrl+N` / `Ctrl+P` also move through the list.
+- **In settings:** `Tab` stays inside the panel, `Esc` closes it and focus
+  returns to the element that opened it.
+- **Deep links:** `https://your-domain/?q=react` resolves the query and
+  navigates; if it cannot be resolved, it opens the palette with the text. The
+  OpenSearch descriptor in `public/opensearch.xml` lets you add lander as a
+  browser search engine.
 
-Sintaxis de la paleta:
+Palette syntax:
 
-| Entrada        | Resultado                                             |
+| Input          | Result                                                |
 | -------------- | ----------------------------------------------------- |
-| `react`        | Busca en el motor configurado                         |
-| `github.com`   | Abre la URL (añade `https://`)                        |
-| `g`            | Abre el marcador con la tecla `g`                     |
-| `g:react`      | Busca `react` dentro de ese marcador                  |
-| `g/usuario/x`  | Abre una ruta dentro del host de ese marcador         |
-| `?`            | Índice de marcadores                                  |
+| `react`        | Search with the configured engine                     |
+| `github.com`   | Open the URL (adds `https://`)                        |
+| `g`            | Open the bookmark with key `g`                        |
+| `g:react`      | Search `react` inside that bookmark                   |
+| `g/user/repo`  | Open a path inside that bookmark's host               |
+| `?`            | Bookmark index                                        |
 
-Las teclas distinguen mayúsculas: `s` es Steam y `S` es Spotify.
+Keys are case-sensitive: `s` is Steam and `S` is Spotify.
 
-## Configuración
+## Configuration
 
-Los valores por defecto viven en `src/config.ts`:
+Defaults live in `src/config.ts`:
 
-- `DEFAULT_SETTINGS`: formato y opciones del reloj, motor de búsqueda,
-  sugerencias, idioma y atenuación.
-- `DEFAULT_LINKS`: marcadores de ejemplo, con `id`, `name`, `url`, `key`,
-  `category`, `search` y `keywords`.
-- `SEARCH_ENGINES`: motores disponibles (`google` y `duckduckgo`).
-- `STORAGE_KEYS`: claves de `localStorage`.
+- `DEFAULT_SETTINGS`: clock options, search engine, suggestions, language and
+  dimming.
+- `DEFAULT_LINKS`: example bookmarks with `id`, `name`, `url`, `key`,
+  `category`, `search` and `keywords`.
+- `SEARCH_ENGINES`: available engines (`google` and `duckduckgo`).
+- `STORAGE_KEYS`: localStorage keys.
 
-Desde el panel de ajustes puedes cambiar el reloj, el aspecto, el idioma, los
-marcadores y los datos. El editor permite añadir, editar, reordenar y borrar
-marcadores, con validación de nombre, URL, tecla (1–3 caracteres, sin espacios
-ni `: / ? ~ *`), categoría, búsqueda y palabras clave.
+The settings panel lets you change the clock, appearance, language, bookmarks
+and data. The bookmark editor supports adding, editing, reordering and deleting
+bookmarks, with validation for name, URL, key (1–3 characters, no spaces or
+`: / ? ~ *`), category, search template and keywords.
 
-Los datos se guardan en `localStorage` con estas claves:
+Data is stored in localStorage under these keys:
 
-| Clave                 | Contenido                         |
-| --------------------- | --------------------------------- |
-| `lander.settings.v1`  | Ajustes del reloj y de la búsqueda |
-| `lander.links.v1`     | Marcadores                        |
-| `lander.history.v1`   | Historial de consultas            |
+| Key                  | Content                    |
+| -------------------- | -------------------------- |
+| `lander.settings.v1` | Clock and search settings  |
+| `lander.links.v1`    | Bookmarks                  |
+| `lander.history.v1`  | Query history              |
 
-En **Marcadores** puedes exportar e importar solo marcadores; en **Datos**,
-exportar e importar todo como JSON, borrar el historial y restablecer ajustes,
-marcadores o todo. Las importaciones se validan antes de escribir nada: un JSON
-inválido, una versión desconocida o un marcador incorrecto dejan los datos
-actuales intactos. Si `localStorage` está bloqueado, la app sigue funcionando en
-memoria durante la sesión.
+**Bookmarks** lets you import/export bookmarks only; **Data** exports/imports
+everything as JSON, clears history and resets settings, bookmarks or all data.
+Imports are validated before writing: invalid JSON, an unknown version or a bad
+bookmark leaves the current data untouched. If localStorage is blocked, the app
+keeps working in memory for the session.
 
-## Privacidad
+The UI defaults to English. Spanish is available in **Settings → Appearance**.
 
-- Sin analítica, sin cookies de seguimiento, sin backend y sin fuentes ni
-  assets externos.
-- La única petición de red es la sugerencia de búsqueda de Google Suggest
-  (JSONP), y solo cuando escribes al menos dos caracteres en la paleta. Se
-  puede desactivar con `search.suggestions: false` en
-  `DEFAULT_SETTINGS` (`src/config.ts`) o importando un JSON de ajustes con ese
-  valor; el panel todavía no expone el interruptor.
-- Los enlaces que añadas desde el panel se guardan solo en tu navegador. No se
-  envían a ningún servidor ni forman parte del repositorio. Si publicas tu
-  propia copia, no commitees tus enlaces personales: usa el panel o el
-  import/export JSON de **Datos**.
-- `index.html` incluye `noindex` para que los buscadores no indexen la página.
+## Privacy
 
-## Desarrollo
+- No analytics, tracking cookies, backend, external fonts or external assets.
+- The only network request is Google Suggest (JSONP), and only after typing at
+  least two characters in the palette. Disable it with
+  `search.suggestions: false` in `DEFAULT_SETTINGS` (`src/config.ts`) or by
+  importing a settings JSON; the settings panel does not expose that switch
+  yet.
+- Links added from the panel stay in your browser. They are never sent to a
+  server or committed to the repository. If you publish your own copy, do not
+  commit personal links: use the panel or the JSON import/export under **Data**.
+- `index.html` includes `noindex` so search engines do not index the page.
 
-Requiere Node.js 24 o superior.
+## Development
+
+Requires Node.js 24 or later.
 
 ```bash
 npm install
 npm run dev
 ```
 
-La app se sirve en `http://localhost:5173/lander/` porque `base` apunta a
-`/lander/` para que coincida con GitHub Pages.
+The app is served at `http://localhost:5173/lander/` because `base` is
+`/lander/` to match GitHub Pages.
 
 ```bash
-npm run typecheck  # TypeScript sin emitir
+npm run typecheck  # TypeScript without emitting
 npm test           # node --test tests/*.test.ts
-npm run build      # typecheck + build de producción en dist/
-npm run preview    # sirve dist/ en local
+npm run build      # typecheck + production build in dist/
+npm run preview    # serve dist/ locally
 ```
 
-La lógica pura (parser de consultas, validación, historial, formato del reloj,
-sugerencias e i18n) está separada del DOM y se prueba con `node --test`.
+Pure logic (query parser, validation, history, clock formatting, suggestions
+and i18n) is separated from the DOM and tested with `node --test`.
 
-### Captura
+### Screenshot
 
-La captura de `docs/` se genera con el build de producción y Chrome headless:
+The screenshot in `docs/` is generated from the production build with headless
+Chrome:
 
 ```bash
 npm run build
@@ -127,32 +127,34 @@ npm run preview -- --port 4173
   http://localhost:4173/lander/
 ```
 
-La captura usa el perfil temporal vacío y no contiene datos personales.
+The screenshot uses a temporary empty profile and contains no personal data.
 
-## Despliegue
+## Deployment
 
-El workflow `.github/workflows/ci.yml` ejecuta `npm ci`, el typecheck, los tests
-y el build en cada push y pull request. `.github/workflows/pages.yml` construye
-y publica `dist/` en GitHub Pages en cada push a `master` (o manualmente desde
-**Actions**), con permisos mínimos y concurrencia para no pisar despliegues.
+`.github/workflows/ci.yml` runs `npm ci`, typecheck, tests and build on every
+push and pull request. `.github/workflows/pages.yml` builds and publishes
+`dist/` to GitHub Pages on every push to `master` (or manually from
+**Actions**), with minimal permissions and concurrency.
 
-Para publicar en tu propio repositorio:
+To publish your own copy:
 
-1. Sube el proyecto a GitHub y, en **Settings → Pages**, elige **GitHub
-   Actions** como origen.
-2. Si el repositorio no se llama `lander`, cambia `base` en `vite.config.ts` y
-   la URL de `public/opensearch.xml`.
-3. Haz push a `master` y deja que el workflow `Deploy to GitHub Pages` publique
-   la web en `https://<usuario>.github.io/lander/`.
+1. Push the project to GitHub and choose **GitHub Actions** as the source under
+   **Settings → Pages**.
+2. If the repository is not called `lander`, change `base` in `vite.config.ts`
+   and the URL in `public/opensearch.xml`.
+3. Push to `master` and let the `Deploy to GitHub Pages` workflow publish the
+   site at `https://<user>.github.io/lander/`.
 
-## Créditos
+The live site is [https://jchicano.github.io/lander/](https://jchicano.github.io/lander/).
 
-- Inspirado en [tilde](https://github.com/xvvvyz/tilde), de Cade Scroggins.
-- Reloj inspirado en [Fliqlo](https://fliqlo.com/), de Yuji Adachi. Sin
-  afiliación ni código o assets originales.
+## Credits
 
-Los detalles de atribución están en [NOTICE](NOTICE).
+- Inspired by [tilde](https://github.com/xvvvyz/tilde) by Cade Scroggins.
+- Clock inspired by [Fliqlo](https://fliqlo.com/) by Yuji Adachi. No
+  affiliation or original code/assets.
 
-## Licencia
+Attribution details are in [NOTICE](NOTICE).
 
-MIT. Consulta [LICENSE](LICENSE).
+## License
+
+MIT. See [LICENSE](LICENSE).

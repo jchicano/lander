@@ -39,7 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
     instantRedirect: false,
   },
   ui: {
-    language: 'es',
+    language: 'en',
     dimAfterMinutes: 0,
   },
 };
@@ -171,7 +171,7 @@ export const DEFAULT_LINKS: Link[] = [
     key: 'b',
     category: 'Forums',
     url: 'https://www.burbuja.info/inmobiliaria/forums/#',
-    keywords: ['inmobiliaria', 'forum'],
+    keywords: ['real-estate', 'forum'],
   },
   {
     id: 'bhw',

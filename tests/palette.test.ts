@@ -318,11 +318,11 @@ test('empty or unknown queries keep the original order or drop out', () => {
 });
 
 test('groupByCategory preserves first-seen order and fills the fallback', () => {
-  const sections = groupByCategory(RANK_LINKS, 'Otros');
+  const sections = groupByCategory(RANK_LINKS, 'Other');
   assert.deepEqual(sections.map((section) => section.title), ['Work', 'Media', 'Read']);
 
   const uncategorized: Link[] = [{ id: 'x', name: 'X', url: 'https://x.dev' }];
-  assert.equal(groupByCategory(uncategorized, 'Otros')[0]?.title, 'Otros');
+  assert.equal(groupByCategory(uncategorized, 'Other')[0]?.title, 'Other');
 });
 
 test('buildIndexSections groups every link by category', () => {
@@ -332,13 +332,13 @@ test('buildIndexSections groups every link by category', () => {
     { id: 'c', name: 'Gamma', url: 'https://c.dev' },
   ];
 
-  const sections = buildIndexSections(links, { fallbackCategory: 'Otros' });
+  const sections = buildIndexSections(links, { fallbackCategory: 'Other' });
   const ids = sections.flatMap((section) => section.links.map((link) => link.id));
 
   assert.deepEqual(ids.sort(), ['a', 'b', 'c']);
   assert.equal(new Set(ids).size, ids.length);
   assert.ok(sections.some((section) => section.title === 'Work'));
-  assert.ok(sections.some((section) => section.title === 'Otros'));
+  assert.ok(sections.some((section) => section.title === 'Other'));
 });
 
 test('dedupeBy ignores case and accents', () => {

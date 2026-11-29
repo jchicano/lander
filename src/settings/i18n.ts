@@ -1,5 +1,7 @@
 import type { Language } from '../types.ts';
 
+// Spanish product translation. The UI defaults to English; keep both
+// dictionaries in sync.
 const ES = {
   'palette.label': 'Búsqueda',
   'palette.placeholder': 'Escribe una URL, un comando o una búsqueda',
