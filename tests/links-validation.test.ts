@@ -53,6 +53,27 @@ test('optional link fields are omitted when empty', () => {
   });
 });
 
+test('featured survives validation while non-featured links stay unflagged', () => {
+  const result = validateLinks([
+    { id: 'home', name: 'Home', url: 'https://home.dev', featured: true },
+    { id: 'plain', name: 'Plain', url: 'https://plain.dev' },
+    { id: 'explicit', name: 'Explicit', url: 'https://explicit.dev', featured: false },
+  ]);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.links[0]?.featured, true);
+  assert.equal(result.links[1]?.featured, undefined);
+  assert.equal(result.links[2]?.featured, undefined);
+
+  const draft = validateLinkDraft({
+    name: 'Home',
+    url: 'https://home.dev',
+    featured: true,
+  });
+  assert.equal(draft.ok, true);
+  assert.equal(draft.link?.featured, true);
+});
+
 test('name and URL are required with http(s) or mailto', () => {
   const result = validateLinks([
     { id: 'a', name: '', url: 'https://a.dev' },

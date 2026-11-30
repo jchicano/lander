@@ -6,6 +6,8 @@ dependencies.
 
 ![lander: flip clock and date on a black background](docs/screenshot.png)
 
+![lander: curated main bookmarks grid below the clock](docs/bookmarks.png)
+
 > **Preliminary version.** The public version is a work in progress: the clock,
 > palette, settings and bookmark editor already work, but the API and stored
 > data may change before version 1.0.
@@ -14,12 +16,20 @@ lander fills the window with a large flip clock and the date below. There is no
 visible address bar or menu: typing opens a search palette that understands
 URLs, domains, bookmark shortcuts and history.
 
+Below the clock, a curated **Main bookmarks** screen shows only the bookmarks
+marked as featured. Scroll down, use the `↓` cue, or open
+`https://your-domain/#bookmarks` directly. **All bookmarks** in that section
+opens the full searchable index.
+
 ## Usage
 
 - **Type** any letter to open the palette and search. Press `?` to open the
   bookmark index.
 - **`?`** opens the bookmark index: every bookmark grouped by category, with
   its shortcut key, scrollable.
+- **Scroll down** or use the **`↓`** cue above the bottom hint to reach the
+  curated **Main bookmarks** screen. **All bookmarks** there opens the full
+  searchable index.
 - **`~`** or **`Ctrl+,`** (**Cmd+,** on macOS) open and close settings.
 - **Click the clock** to toggle seconds. The change is saved in settings.
 - **In the palette:** arrows or `Tab` move, `Enter` opens, `Esc` clears the
@@ -51,14 +61,18 @@ Defaults live in `src/config.ts`:
 - `DEFAULT_SETTINGS`: clock options, search engine, suggestions, language and
   dimming.
 - `DEFAULT_LINKS`: example bookmarks with `id`, `name`, `url`, `key`,
-  `category`, `search` and `keywords`.
+  `category`, `search`, `keywords` and the optional `featured` flag.
+- `FEATURED_LINK_IDS`: default bookmark ids shown on the home page. The array
+  keeps its order; matching defaults are exported with `featured: true`.
 - `SEARCH_ENGINES`: available engines (`google` and `duckduckgo`).
 - `STORAGE_KEYS`: localStorage keys.
 
 The settings panel lets you change the clock, appearance, language, bookmarks
 and data. The bookmark editor supports adding, editing, reordering and deleting
 bookmarks, with validation for name, URL, key (1–3 characters, no spaces or
-`: / ? ~ *`), category, search template and keywords.
+`: / ? ~ *`), category, search template and keywords. Tick **Show on home** on a
+bookmark to add it to the curated **Main bookmarks** section; untick it to hide
+it there. The palette still indexes every bookmark.
 
 Data is stored in localStorage under these keys:
 
@@ -111,23 +125,32 @@ npm run preview    # serve dist/ locally
 Pure logic (query parser, validation, history, clock formatting, suggestions
 and i18n) is separated from the DOM and tested with `node --test`.
 
-### Screenshot
+### Screenshots
 
-The screenshot in `docs/` is generated from the production build with headless
-Chrome:
+The screenshots in `docs/` are generated from the production build with
+headless Chrome:
 
 ```bash
 npm run build
 npm run preview -- --port 4173
+
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
   --headless=new --hide-scrollbars --force-device-scale-factor=1 \
   --window-size=1440,900 --virtual-time-budget=3000 \
   --user-data-dir="$(mktemp -d)" \
   --screenshot=docs/screenshot.png \
   http://localhost:4173/lander/
+
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  --headless=new --hide-scrollbars --force-device-scale-factor=1 \
+  --window-size=1440,900 --virtual-time-budget=3000 \
+  --user-data-dir="$(mktemp -d)" \
+  --screenshot=docs/bookmarks.png \
+  "http://localhost:4173/lander/#bookmarks"
 ```
 
-The screenshot uses a temporary empty profile and contains no personal data.
+Both use a temporary empty profile and contain no personal data. The second URL
+opens the curated **Main bookmarks** section directly.
 
 ## Deployment
 

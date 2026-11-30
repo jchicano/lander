@@ -469,6 +469,38 @@
   border-style: dashed;
 }
 
+.bookmark-form__check {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bookmark-form__check-input {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--fg);
+  cursor: pointer;
+}
+
+.bookmark-form__check-label {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.bookmark-form__check:hover .bookmark-form__check-label {
+  color: var(--fg);
+}
+
 .bookmark-form__actions {
   display: flex;
   grid-column: 1 / -1;

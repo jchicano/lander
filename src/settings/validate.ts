@@ -53,6 +53,7 @@ export interface LinkDraft {
   category?: string;
   search?: string;
   keywords?: string | readonly string[];
+  featured?: boolean;
 }
 
 export type ImportErrorCode =
@@ -253,6 +254,7 @@ function readRawDraft(raw: unknown): LinkDraft {
     category: text(record.category),
     search: text(record.search),
     keywords: normalizeKeywords(record.keywords),
+    featured: readBoolean(record.featured, false),
   };
 }
 
@@ -290,12 +292,14 @@ function buildLink(
   const category = draft.category?.trim();
   const search = normalizeSearch(draft.search);
   const keywords = normalizeKeywords(draft.keywords);
+  const featured = draft.featured === true;
   const link: Link = { id, name, url };
 
   if (key) link.key = key;
   if (category) link.category = category;
   if (search) link.search = search;
   if (keywords.length > 0) link.keywords = keywords;
+  if (featured) link.featured = true;
 
   return { link, errors };
 }

@@ -50,7 +50,23 @@ export const DEFAULT_SUGGESTIONS: Record<string, string[]> = {
   t: ['t/explore', 't/notifications', 't/messages', 't/profile'],
 };
 
-export const DEFAULT_LINKS: Link[] = [
+/**
+ * Curated subset shown on the home page below the clock. The bookmarks editor
+ * exposes the same flag as "Show on home"; the palette still indexes every
+ * link.
+ */
+export const FEATURED_LINK_IDS: ReadonlySet<string> = new Set([
+  'github',
+  'reddit',
+  'twitter',
+  'spotify',
+  'steam',
+  'product-hunt',
+  'xataka',
+  'forocoches',
+]);
+
+const BASE_LINKS: Link[] = [
   {
     id: 'github',
     name: 'GitHub',
@@ -217,3 +233,8 @@ export const DEFAULT_LINKS: Link[] = [
     keywords: ['giveaways', 'steam'],
   },
 ];
+
+/** Defaults keep their order; featured entries gain the home flag. */
+export const DEFAULT_LINKS: Link[] = BASE_LINKS.map((link) =>
+  FEATURED_LINK_IDS.has(link.id) ? { ...link, featured: true } : link,
+);

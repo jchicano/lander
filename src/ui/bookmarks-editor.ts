@@ -119,7 +119,7 @@ export class BookmarksEditor {
   private render(): void {
     this.element.textContent = '';
 
-    if (this.mode) this.element.appendChild(this.createForm());
+    if (this.mode?.type === 'add') this.element.appendChild(this.createForm());
 
     if (this.links.length === 0 && !this.mode) {
       const empty = this.doc.createElement('p');
@@ -239,6 +239,7 @@ export class BookmarksEditor {
       category: link.category ?? '',
       search: link.search ?? '',
       keywords: (link.keywords ?? []).join(', '),
+      featured: link.featured === true,
     };
   }
 
@@ -323,6 +324,26 @@ export class BookmarksEditor {
       hintKey: 'bookmarks.keywordsHint',
     });
 
+    const featuredId = `bookmark-field-${++this.fieldSeq}`;
+    const featuredLabel = this.doc.createElement('label');
+    featuredLabel.className = 'bookmark-form__check';
+    featuredLabel.htmlFor = featuredId;
+
+    const featuredInput = this.doc.createElement('input');
+    featuredInput.id = featuredId;
+    featuredInput.name = 'featured';
+    featuredInput.type = 'checkbox';
+    featuredInput.className = 'bookmark-form__check-input';
+    featuredInput.checked = draft?.featured ?? false;
+
+    const featuredText = this.doc.createElement('span');
+    featuredText.className = 'bookmark-form__check-label';
+    featuredText.textContent = this.t('bookmarks.featured');
+
+    featuredLabel.append(featuredInput, featuredText);
+    form.appendChild(featuredLabel);
+    fields.set('featured', featuredInput);
+
     const categories = [...new Set(this.links.map((link) => link.category?.trim()).filter(Boolean))];
     if (categories.length > 0) {
       const listId = `bookmark-categories-${++this.fieldSeq}`;
@@ -395,6 +416,7 @@ export class BookmarksEditor {
       category: value('category'),
       search: value('search'),
       keywords: value('keywords'),
+      featured: fields.get('featured')?.checked ?? false,
     };
 
     const others = editing

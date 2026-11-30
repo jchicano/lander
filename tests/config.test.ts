@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { DEFAULT_LINKS, DEFAULT_SETTINGS } from '../src/config.ts';
+import { DEFAULT_LINKS, DEFAULT_SETTINGS, FEATURED_LINK_IDS } from '../src/config.ts';
 
 test('default links have unique ids and keys', () => {
   const ids = new Set<string>();
@@ -29,6 +29,22 @@ test('default links use http(s) urls and valid search templates', () => {
       assert.ok(link.search.includes('{}'), `search without placeholder: ${link.name}`);
     }
   }
+});
+
+test('featured defaults keep their declaration order', () => {
+  const featured = DEFAULT_LINKS.filter((link) => link.featured === true).map((link) => link.id);
+
+  assert.deepEqual(featured, [
+    'github',
+    'reddit',
+    'twitter',
+    'spotify',
+    'product-hunt',
+    'xataka',
+    'forocoches',
+    'steam',
+  ]);
+  assert.deepEqual(new Set(featured), new Set(FEATURED_LINK_IDS));
 });
 
 test('default settings stay inside their allowed ranges', () => {

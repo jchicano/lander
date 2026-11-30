@@ -2,6 +2,7 @@ import './styles/base.css';
 import './styles/clock.css';
 import './styles/palette.css';
 import './styles/settings.css';
+import './styles/home.css';
 
 import { DEFAULT_LINKS, DEFAULT_SETTINGS, SEARCH_ENGINES, STORAGE_KEYS } from './config.ts';
 import { FlipClock } from './clock/flip-clock.ts';
@@ -11,6 +12,7 @@ import { createHistory } from './palette/history.ts';
 import { createTranslator } from './settings/i18n.ts';
 import { createStore } from './settings/store.ts';
 import { mergeSettings, validateLinks } from './settings/validate.ts';
+import { HomeBookmarks } from './ui/home-bookmarks.ts';
 import { SettingsOverlay } from './ui/settings-overlay.ts';
 import { isHtmlElement } from './ui/dom.ts';
 import type { Link, Settings } from './types.ts';
@@ -47,6 +49,10 @@ const home = document.createElement('main');
 home.className = 'home';
 home.id = 'home';
 
+const screen = document.createElement('section');
+screen.className = 'home-screen';
+home.appendChild(screen);
+
 const clock = new FlipClock(settingsStore.get().clock, settingsStore.get().ui.language, {
   onToggleSeconds: (seconds) => {
     settingsStore.update((settings) => ({
@@ -55,7 +61,7 @@ const clock = new FlipClock(settingsStore.get().clock, settingsStore.get().ui.la
     }));
   },
 });
-clock.mount(home);
+clock.mount(screen);
 
 app.appendChild(home);
 
@@ -64,8 +70,22 @@ const palette = new Palette({
   settings: settingsStore.get(),
   background: home,
   history,
+  onOpenChange: (open) => {
+    document.body.classList.toggle('palette-open', open);
+  },
 });
 palette.mount();
+
+const bookmarks = new HomeBookmarks({
+  links: linksStore.get(),
+  settings: settingsStore.get(),
+  onOpenAll: () => palette.open({ index: true }),
+});
+home.appendChild(bookmarks.element);
+
+if (window.location.hash === '#bookmarks') {
+  bookmarks.element.scrollIntoView({ block: 'start' });
+}
 
 const t = createTranslator(settingsStore.get().ui.language);
 const hint = document.createElement('div');
@@ -96,7 +116,23 @@ const settingsHintLabel = document.createElement('span');
 settingsHintLabel.textContent = t('settings.title');
 
 hint.append(hintKey, hintLabel, hintSeparator, settingsHintKey, settingsHintLabel);
-home.appendChild(hint);
+
+const scrollCue = document.createElement('button');
+scrollCue.type = 'button';
+scrollCue.className = 'home-scroll';
+scrollCue.textContent = '↓';
+scrollCue.setAttribute('aria-label', t('home.scroll'));
+scrollCue.addEventListener('click', () => {
+  const reduced =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  bookmarks.element.scrollIntoView({
+    behavior: reduced ? 'auto' : 'smooth',
+    block: 'start',
+  });
+});
+
+screen.append(scrollCue, hint);
 
 let settingsOpen = false;
 let dimTimer: ReturnType<typeof setTimeout> | undefined;
@@ -123,6 +159,7 @@ window.addEventListener('pointermove', wake);
 window.addEventListener('pointerdown', wake);
 window.addEventListener('keydown', wake);
 window.addEventListener('touchstart', wake);
+window.addEventListener('scroll', wake, { passive: true });
 
 const overlay = new SettingsOverlay({
   settings: settingsStore,
@@ -132,6 +169,7 @@ const overlay = new SettingsOverlay({
   fallbackFocus: settingsHintKey,
   onOpenChange: (open) => {
     settingsOpen = open;
+    document.body.classList.toggle('settings-open', open);
     palette.setSuppressed(open);
     if (open) {
       home.classList.remove('is-dimmed');
@@ -205,6 +243,7 @@ settingsStore.subscribe((next) => {
   document.documentElement.lang = next.ui.language;
   clock.update(next.clock, next.ui.language);
   palette.setSettings(next);
+  bookmarks.setSettings(next);
   overlay.onSettingsChanged(next);
   home.classList.remove('is-dimmed');
   scheduleDim(next.ui.dimAfterMinutes);
@@ -214,10 +253,12 @@ settingsStore.subscribe((next) => {
   hintLabel.textContent = translate('hint.bookmarks');
   settingsHintKey.setAttribute('aria-label', translate('settings.open'));
   settingsHintLabel.textContent = translate('settings.title');
+  scrollCue.setAttribute('aria-label', translate('home.scroll'));
 });
 
 linksStore.subscribe((next) => {
   palette.setLinks(next);
+  bookmarks.setLinks(next);
   overlay.onLinksChanged(next);
 });
 

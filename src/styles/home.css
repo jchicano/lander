@@ -1,0 +1,200 @@
+/* Locks the page while a modal overlay owns the viewport. */
+body.palette-open,
+body.settings-open {
+  overflow: hidden;
+}
+
+/* Second screen: curated bookmarks below the full-height clock. */
+.home-bookmarks {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding:
+    max(56px, 8vh)
+    max(24px, env(safe-area-inset-right))
+    max(56px, 8vh)
+    max(24px, env(safe-area-inset-left));
+  border-top: 1px solid var(--line);
+}
+
+.home-bookmarks__inner {
+  width: 100%;
+  max-width: 1100px;
+}
+
+.home-bookmarks__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: clamp(20px, 4vh, 36px);
+}
+
+.home-bookmarks__title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.home-bookmarks__all {
+  flex: none;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  transition:
+    color 160ms var(--ease),
+    border-color 160ms var(--ease);
+}
+
+.home-bookmarks__all:hover {
+  border-bottom-color: var(--fg);
+  color: var(--fg);
+}
+
+.home-bookmarks__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-bookmarks__item {
+  min-width: 0;
+}
+
+.home-bookmarks__card {
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0b0b0d;
+  text-decoration: none;
+  transition:
+    background-color 160ms var(--ease),
+    border-color 160ms var(--ease),
+    color 160ms var(--ease);
+}
+
+.home-bookmarks__card:hover,
+.home-bookmarks__card:focus-visible {
+  border-color: var(--fg);
+  background: var(--fg);
+  color: var(--bg);
+  outline-offset: 2px;
+}
+
+.home-bookmarks__key {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #18181b;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.home-bookmarks__card:hover .home-bookmarks__key,
+.home-bookmarks__card:focus-visible .home-bookmarks__key {
+  border-color: rgba(0, 0, 0, 0.25);
+  background: transparent;
+  color: var(--bg);
+}
+
+.home-bookmarks__body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.home-bookmarks__name {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-bookmarks__meta {
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-bookmarks__card:hover .home-bookmarks__meta,
+.home-bookmarks__card:focus-visible .home-bookmarks__meta {
+  color: rgba(0, 0, 0, 0.62);
+}
+
+.home-bookmarks__empty {
+  max-width: 46ch;
+  margin: 0;
+  padding: 24px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* Subtle cue above the bottom hint, inside the first screen. */
+.home-scroll {
+  position: absolute;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 30px);
+  left: 50%;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  transform: translateX(-50%);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--muted);
+  opacity: 0.55;
+  transition:
+    opacity 160ms var(--ease),
+    border-color 160ms var(--ease),
+    color 160ms var(--ease);
+}
+
+.home-scroll:hover,
+.home-scroll:focus-visible {
+  border-color: var(--line);
+  color: var(--fg);
+  opacity: 1;
+}
+
+@media (max-width: 520px) {
+  .home-bookmarks {
+    place-items: start center;
+  }
+
+  .home-bookmarks__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .home-bookmarks__header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+}

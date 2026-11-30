@@ -12,6 +12,7 @@ export interface Link {
   category?: string;
   search?: string;
   keywords?: string[];
+  featured?: boolean;
 }
 
 export interface ClockSettings {

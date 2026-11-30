@@ -187,10 +187,6 @@
   color: var(--muted);
 }
 
-.home {
-  position: relative;
-}
-
 .home-hint {
   position: absolute;
   bottom: max(16px, env(safe-area-inset-bottom));

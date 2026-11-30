@@ -28,6 +28,16 @@ test('a full export round-trips through parseImport', () => {
   assert.deepEqual(result.data, original);
 });
 
+test('featured flags survive a full export round-trip', () => {
+  const original = buildExport();
+  const result = parseImport(JSON.parse(JSON.stringify(original)));
+
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.data.links[0]?.featured, true);
+  assert.equal(result.data.links[1]?.featured, undefined);
+});
+
 test('parseImport fills a missing exportedAt and forces version 1', () => {
   const original = buildExport();
   const payload = {

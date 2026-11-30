@@ -47,6 +47,8 @@ export interface PaletteOptions {
   background?: HTMLElement;
   /** Shared query history. Falls back to a private instance for standalone use. */
   history?: QueryHistory;
+  /** Called when the palette opens or closes. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 function displayUrl(url: string): string {
@@ -79,6 +81,7 @@ export class Palette {
   private readonly history: QueryHistory;
   private suggestions: SuggestionLoader;
   private readonly background: HTMLElement | null;
+  private readonly onOpenChange?: (open: boolean) => void;
   private readonly root: HTMLDivElement;
   private readonly panel: HTMLDivElement;
   private readonly input: HTMLInputElement;
@@ -100,6 +103,7 @@ export class Palette {
     this.t = createTranslator(this.settings.ui.language);
     this.history = options.history ?? createHistory({ limit: HISTORY_LIMIT });
     this.background = options.background ?? null;
+    this.onOpenChange = options.onOpenChange;
     this.suggestions = createSuggestionLoader({
       enabled: this.settings.search.suggestions,
       limit: this.settings.search.suggestionsLimit,
@@ -248,6 +252,7 @@ export class Palette {
     this.input.focus({ preventScroll: true });
     this.moveCaretToEnd();
     this.requestSuggestions(value.trim());
+    this.onOpenChange?.(true);
   }
 
   close(): void {
@@ -267,6 +272,7 @@ export class Palette {
     } else {
       this.input.blur();
     }
+    this.onOpenChange?.(false);
   }
 
   private setBackgroundInert(inert: boolean): void {

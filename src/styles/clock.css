@@ -1,7 +1,3 @@
-.home {
-  container-type: inline-size;
-}
-
 .clock {
   --bone: #f4f3ee;
   --card-top: #313136;
