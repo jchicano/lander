@@ -12,7 +12,7 @@ function buildExport(): LanderExport {
     settings: {
       ...DEFAULT_SETTINGS,
       clock: { ...DEFAULT_SETTINGS.clock, seconds: true, volume: 0.5 },
-      ui: { language: 'en', dimAfterMinutes: 10 },
+      ui: { language: 'en', dimAfterMinutes: 10, idleAfterSeconds: 30, showFavicons: false },
     },
     links: DEFAULT_LINKS.slice(0, 2),
     history: [{ query: 'react', count: 3, lastUsed: 42 }],

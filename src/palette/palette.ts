@@ -2,6 +2,7 @@ import { DEFAULT_SUGGESTIONS, SEARCH_ENGINES } from '../config.ts';
 import type { Link, Settings } from '../types.ts';
 import { createTranslator, type Translator } from '../settings/i18n.ts';
 import { isElement, isHtmlElement } from '../ui/dom.ts';
+import { createFavicon } from '../ui/favicon.ts';
 import { createHistory, HISTORY_LIMIT, type QueryHistory } from './history.ts';
 import {
   buildIndexSections,
@@ -30,6 +31,9 @@ interface PaletteRow {
   redirect: string;
   newTab: boolean;
   kbd?: string;
+  color?: string;
+  /** Bookmark URL used to request its favicon when the setting is enabled. */
+  siteUrl?: string;
   /** Query recorded in the history when this row is executed. */
   history?: string;
 }
@@ -697,6 +701,8 @@ export class Palette {
       redirect: link.url,
       newTab: this.settings.search.newTab,
       kbd: link.key,
+      color: link.color,
+      siteUrl: link.url,
     };
   }
 
@@ -710,6 +716,8 @@ export class Palette {
       redirect,
       newTab: this.settings.search.newTab,
       kbd: link.key,
+      color: link.color,
+      siteUrl: link.url,
       history: link.key ? `${link.key}/${path}` : path,
     };
   }
@@ -723,6 +731,8 @@ export class Palette {
       icon: iconFor(link),
       redirect,
       newTab: this.settings.search.newTab,
+      color: link.color,
+      siteUrl: link.url,
       history: link.key ? `${link.key}:${query}` : query,
     };
   }
@@ -787,11 +797,23 @@ export class Palette {
     option.dataset.rowIndex = String(index);
     option.setAttribute('role', 'option');
     option.setAttribute('aria-selected', 'false');
+    if (row.color) option.style.setProperty('--row-color', row.color);
 
     const icon = this.doc.createElement('span');
     icon.className = 'palette__icon';
     icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = row.icon;
+
+    const letter = this.doc.createElement('span');
+    letter.className = 'palette__letter';
+    letter.textContent = row.icon;
+    icon.appendChild(letter);
+
+    if (row.siteUrl && this.settings.ui.showFavicons) {
+      const favicon = createFavicon(this.doc, row.siteUrl, 'palette__favicon', () =>
+        icon.classList.add('has-favicon'),
+      );
+      if (favicon) icon.appendChild(favicon);
+    }
 
     const body = this.doc.createElement('span');
     body.className = 'palette__body';

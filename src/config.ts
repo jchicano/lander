@@ -41,6 +41,8 @@ export const DEFAULT_SETTINGS: Settings = {
   ui: {
     language: 'en',
     dimAfterMinutes: 0,
+    idleAfterSeconds: 30,
+    showFavicons: false,
   },
 };
 
@@ -65,6 +67,33 @@ export const FEATURED_LINK_IDS: ReadonlySet<string> = new Set([
   'xataka',
   'forocoches',
 ]);
+
+/**
+ * Default accent colors, derived from the original tilde command palette.
+ * They are plain hex values so the browser can use them safely as CSS
+ * backgrounds and borders.
+ */
+export const DEFAULT_LINK_COLORS: Readonly<Record<string, string>> = {
+  github: '#6dabd6',
+  codepen: '#444857',
+  dev: '#f0f17d',
+  reddit: '#ff4500',
+  twitter: '#1da1f2',
+  discord: '#5865f2',
+  spotify: '#1db954',
+  dixmax: '#ff9113',
+  trakt: '#ed1c24',
+  feedly: '#2bb24c',
+  'product-hunt': '#da552f',
+  xataka: '#78a432',
+  forocoches: '#d90000',
+  burbuja: '#166eac',
+  bhw: '#d7a11a',
+  steam: '#0e578f',
+  '9gag': '#383838',
+  raindrop: '#21cceb',
+  steamgifts: '#2e3c7d',
+};
 
 const BASE_LINKS: Link[] = [
   {
@@ -234,7 +263,12 @@ const BASE_LINKS: Link[] = [
   },
 ];
 
-/** Defaults keep their order; featured entries gain the home flag. */
-export const DEFAULT_LINKS: Link[] = BASE_LINKS.map((link) =>
-  FEATURED_LINK_IDS.has(link.id) ? { ...link, featured: true } : link,
-);
+/** Defaults keep their order; featured entries gain the home flag and colors. */
+export const DEFAULT_LINKS: Link[] = BASE_LINKS.map((link) => {
+  const color = DEFAULT_LINK_COLORS[link.id];
+  return {
+    ...link,
+    ...(FEATURED_LINK_IDS.has(link.id) ? { featured: true } : {}),
+    ...(color ? { color } : {}),
+  };
+});

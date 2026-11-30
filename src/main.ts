@@ -82,10 +82,9 @@ const bookmarks = new HomeBookmarks({
   onOpenAll: () => palette.open({ index: true }),
 });
 home.appendChild(bookmarks.element);
-
-if (window.location.hash === '#bookmarks') {
-  bookmarks.element.scrollIntoView({ block: 'start' });
-}
+// The section carries id="bookmarks" so the native #bookmarks fragment scrolls
+// once layout is ready, without racing the initial viewport.
+bookmarks.element.id = 'bookmarks';
 
 const t = createTranslator(settingsStore.get().ui.language);
 const hint = document.createElement('div');
@@ -122,20 +121,76 @@ scrollCue.type = 'button';
 scrollCue.className = 'home-scroll';
 scrollCue.textContent = '↓';
 scrollCue.setAttribute('aria-label', t('home.scroll'));
-scrollCue.addEventListener('click', () => {
-  const reduced =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  bookmarks.element.scrollIntoView({
-    behavior: reduced ? 'auto' : 'smooth',
-    block: 'start',
-  });
-});
+
+const scrollBehavior = (): ScrollBehavior =>
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'instant'
+    : 'smooth';
+
+const pageToBookmarks = (): void => {
+  bookmarks.element.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+};
+
+const pageToClock = (): void => {
+  window.scrollTo({ top: 0, behavior: scrollBehavior() });
+};
+
+scrollCue.addEventListener('click', pageToBookmarks);
 
 screen.append(scrollCue, hint);
 
+let wheelLockUntil = 0;
+window.addEventListener(
+  'wheel',
+  (event) => {
+    if (event.defaultPrevented || event.ctrlKey) return;
+    if (
+      document.body.classList.contains('palette-open') ||
+      document.body.classList.contains('settings-open')
+    ) {
+      return;
+    }
+
+    const delta = event.deltaY;
+    if (delta === 0) return;
+
+    const now = performance.now();
+    if (now < wheelLockUntil) {
+      event.preventDefault();
+      return;
+    }
+
+    const section = bookmarks.element;
+    const atBookmarks = section.getBoundingClientRect().top <= 4;
+
+    if (!atBookmarks) {
+      if (delta > 0) {
+        event.preventDefault();
+        wheelLockUntil = now + 700;
+        pageToBookmarks();
+      }
+      return;
+    }
+
+    const maxScroll = section.scrollHeight - section.clientHeight;
+    if (maxScroll > 1) {
+      if (delta > 0 && section.scrollTop < maxScroll - 1) return;
+      if (delta < 0 && section.scrollTop > 1) return;
+    }
+
+    if (delta < 0) {
+      event.preventDefault();
+      wheelLockUntil = now + 700;
+      pageToClock();
+    }
+  },
+  { passive: false },
+);
+
 let settingsOpen = false;
 let dimTimer: ReturnType<typeof setTimeout> | undefined;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
 function scheduleDim(minutes: number): void {
   if (dimTimer !== undefined) {
@@ -184,6 +239,41 @@ const overlay = new SettingsOverlay({
 });
 overlay.mount();
 scheduleDim(settingsStore.get().ui.dimAfterMinutes);
+
+function scheduleIdle(seconds: number): void {
+  if (idleTimer !== undefined) {
+    clearTimeout(idleTimer);
+    idleTimer = undefined;
+  }
+  home.classList.remove('is-idle');
+  if (seconds <= 0) return;
+
+  idleTimer = setTimeout(enterIdle, seconds * 1000);
+}
+
+function enterIdle(): void {
+  const seconds = settingsStore.get().ui.idleAfterSeconds;
+  if (seconds <= 0) return;
+
+  idleTimer = undefined;
+  overlay.close();
+  palette.close();
+  home.classList.add('is-idle');
+  window.scrollTo({ top: 0, behavior: scrollBehavior() });
+}
+
+function wakeIdle(): void {
+  if (idleTimer === undefined && !home.classList.contains('is-idle')) return;
+  scheduleIdle(settingsStore.get().ui.idleAfterSeconds);
+}
+
+window.addEventListener('pointermove', wakeIdle);
+window.addEventListener('pointerdown', wakeIdle);
+window.addEventListener('keydown', wakeIdle);
+window.addEventListener('touchstart', wakeIdle);
+window.addEventListener('wheel', wakeIdle, { passive: true });
+
+scheduleIdle(settingsStore.get().ui.idleAfterSeconds);
 
 settingsHintKey.addEventListener('click', () => {
   palette.close();
@@ -247,6 +337,7 @@ settingsStore.subscribe((next) => {
   overlay.onSettingsChanged(next);
   home.classList.remove('is-dimmed');
   scheduleDim(next.ui.dimAfterMinutes);
+  scheduleIdle(next.ui.idleAfterSeconds);
 
   const translate = createTranslator(next.ui.language);
   hintKey.setAttribute('aria-label', translate('hint.bookmarks'));

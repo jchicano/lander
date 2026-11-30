@@ -142,17 +142,38 @@
 }
 
 .palette__icon {
+  position: relative;
   display: grid;
   width: 26px;
   height: 26px;
   flex: none;
   place-items: center;
-  border: 1px solid var(--line);
+  overflow: hidden;
+  border: 1px solid var(--row-color, var(--line));
   border-radius: 7px;
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1;
-  color: var(--muted);
+  color: var(--row-color, var(--muted));
+}
+
+.palette__favicon {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 16px;
+  height: 16px;
+  opacity: 0;
+  border-radius: 3px;
+  object-fit: contain;
+}
+
+.palette__icon.has-favicon .palette__letter {
+  opacity: 0;
+}
+
+.palette__icon.has-favicon .palette__favicon {
+  opacity: 1;
 }
 
 .palette__body {

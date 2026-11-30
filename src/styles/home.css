@@ -4,22 +4,50 @@ body.settings-open {
   overflow: hidden;
 }
 
+/* One wheel/trackpad gesture snaps between the clock and the bookmarks. */
+body {
+  scroll-snap-type: y mandatory;
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body {
+    scroll-behavior: auto;
+  }
+}
+
+.home-screen {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
 /* Second screen: curated bookmarks below the full-height clock. */
 .home-bookmarks {
-  display: grid;
-  min-height: 100dvh;
-  place-items: center;
+  display: flex;
+  height: 100dvh;
+  overflow-y: auto;
   padding:
     max(56px, 8vh)
     max(24px, env(safe-area-inset-right))
     max(56px, 8vh)
     max(24px, env(safe-area-inset-left));
   border-top: 1px solid var(--line);
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  transition: opacity 700ms var(--ease);
+}
+
+.home.is-idle .home-bookmarks,
+.home.is-idle .home-hint,
+.home.is-idle .home-scroll {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .home-bookmarks__inner {
   width: 100%;
   max-width: 1100px;
+  margin: auto;
 }
 
 .home-bookmarks__header {
@@ -77,6 +105,7 @@ body.settings-open {
   gap: 12px;
   padding: 13px 15px;
   border: 1px solid var(--line);
+  border-left: 3px solid var(--link-color, var(--line));
   border-radius: 10px;
   background: #0b0b0d;
   text-decoration: none;
@@ -89,24 +118,46 @@ body.settings-open {
 .home-bookmarks__card:hover,
 .home-bookmarks__card:focus-visible {
   border-color: var(--fg);
+  border-left-color: var(--link-color, var(--fg));
   background: var(--fg);
   color: var(--bg);
   outline-offset: 2px;
 }
 
 .home-bookmarks__key {
+  position: relative;
   display: grid;
   width: 28px;
   height: 28px;
   flex: none;
   place-items: center;
-  border: 1px solid var(--line);
+  overflow: hidden;
+  border: 1px solid var(--link-color, var(--line));
   border-radius: 7px;
   background: #18181b;
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1;
-  color: var(--muted);
+  color: var(--link-color, var(--muted));
+}
+
+.home-bookmarks__favicon {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 16px;
+  height: 16px;
+  opacity: 0;
+  border-radius: 3px;
+  object-fit: contain;
+}
+
+.home-bookmarks__key.has-favicon .home-bookmarks__letter {
+  opacity: 0;
+}
+
+.home-bookmarks__key.has-favicon .home-bookmarks__favicon {
+  opacity: 1;
 }
 
 .home-bookmarks__card:hover .home-bookmarks__key,
@@ -184,10 +235,6 @@ body.settings-open {
 }
 
 @media (max-width: 520px) {
-  .home-bookmarks {
-    place-items: start center;
-  }
-
   .home-bookmarks__grid {
     grid-template-columns: 1fr;
   }

@@ -1,6 +1,7 @@
 import type { Link, Settings } from '../types.ts';
 import { createTranslator, type Translator } from '../settings/i18n.ts';
 import { hostOf } from '../palette/links.ts';
+import { createFavicon } from './favicon.ts';
 
 export interface HomeBookmarksOptions {
   document?: Document;
@@ -97,12 +98,24 @@ export class HomeBookmarks {
       anchor.className = 'home-bookmarks__card';
       anchor.href = link.url;
       anchor.rel = 'noopener noreferrer';
+      if (link.color) anchor.style.setProperty('--link-color', link.color);
       if (this.settings.search.newTab) anchor.target = '_blank';
 
       const key = this.doc.createElement('kbd');
       key.className = 'home-bookmarks__key';
       key.setAttribute('aria-hidden', 'true');
-      key.textContent = link.key ?? link.name.slice(0, 1).toUpperCase();
+
+      const letter = this.doc.createElement('span');
+      letter.className = 'home-bookmarks__letter';
+      letter.textContent = link.key ?? link.name.slice(0, 1).toUpperCase();
+      key.appendChild(letter);
+
+      if (this.settings.ui.showFavicons) {
+        const favicon = createFavicon(this.doc, link.url, 'home-bookmarks__favicon', () =>
+          key.classList.add('has-favicon'),
+        );
+        if (favicon) key.appendChild(favicon);
+      }
 
       const body = this.doc.createElement('span');
       body.className = 'home-bookmarks__body';

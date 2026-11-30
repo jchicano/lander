@@ -5,6 +5,7 @@ import type { Link } from '../src/types.ts';
 import {
   createLinkId,
   isValidKey,
+  isValidLinkColor,
   isValidLinkUrl,
   normalizeKeywords,
   normalizeSearch,
@@ -200,4 +201,22 @@ test('parseLinksImport accepts arrays and wrapped exports', () => {
 
   const invalid = parseLinksImport({ version: 1, links: [{ name: 'No URL' }] });
   assert.deepEqual(invalid, { ok: false, error: 'links' });
+});
+
+test('link colors are optional, normalized and validated', () => {
+  assert.equal(isValidLinkColor('#abc'), true);
+  assert.equal(isValidLinkColor('#6DABD6'), true);
+  assert.equal(isValidLinkColor('red'), false);
+
+  const result = validateLinks([
+    { id: 'colored', name: 'Colored', url: 'https://colored.dev', color: ' #6DABD6 ' },
+  ]);
+  assert.equal(result.ok, true);
+  assert.equal(result.links[0]?.color, '#6dabd6');
+
+  const bad = validateLinks([
+    { id: 'bad', name: 'Bad', url: 'https://bad.dev', color: 'red' },
+  ]);
+  assert.equal(bad.ok, false);
+  assert.equal(bad.errors[0]?.code, 'color-invalid');
 });

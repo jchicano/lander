@@ -23,6 +23,7 @@ const ERROR_MESSAGES: Record<LinkErrorCode, MessageKey> = {
   'url-invalid': 'error.url.invalid',
   'key-invalid': 'error.key.invalid',
   'key-duplicate': 'error.key.duplicate',
+  'color-invalid': 'error.color.invalid',
 };
 
 const ERROR_FIELDS: Partial<Record<LinkErrorCode, string>> = {
@@ -30,6 +31,7 @@ const ERROR_FIELDS: Partial<Record<LinkErrorCode, string>> = {
   'url-invalid': 'url',
   'key-invalid': 'key',
   'key-duplicate': 'key',
+  'color-invalid': 'color',
 };
 
 type EditorMode = { type: 'add' } | { type: 'edit'; id: string };
@@ -168,6 +170,14 @@ export class BookmarksEditor {
     const meta = this.doc.createElement('div');
     meta.className = 'bookmarks__meta';
 
+    if (link.color) {
+      const swatch = this.doc.createElement('span');
+      swatch.className = 'bookmarks__color';
+      swatch.style.background = link.color;
+      swatch.title = link.color;
+      meta.appendChild(swatch);
+    }
+
     if (link.key) {
       const key = this.doc.createElement('kbd');
       key.className = 'bookmarks__key';
@@ -240,6 +250,7 @@ export class BookmarksEditor {
       search: link.search ?? '',
       keywords: (link.keywords ?? []).join(', '),
       featured: link.featured === true,
+      color: link.color ?? '',
     };
   }
 
@@ -317,6 +328,9 @@ export class BookmarksEditor {
       maxLength: 3,
     });
     addField('category', 'bookmarks.category', draft?.category ?? '');
+    addField('color', 'bookmarks.color', draft?.color ?? '', {
+      hintKey: 'bookmarks.colorHint',
+    });
     addField('search', 'bookmarks.search', draft?.search ?? '', {
       hintKey: 'bookmarks.searchHint',
     });
@@ -417,6 +431,7 @@ export class BookmarksEditor {
       search: value('search'),
       keywords: value('keywords'),
       featured: fields.get('featured')?.checked ?? false,
+      color: value('color'),
     };
 
     const others = editing

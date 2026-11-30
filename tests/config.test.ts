@@ -55,5 +55,11 @@ test('default settings stay inside their allowed ranges', () => {
   assert.ok(clock.scale >= 0.7 && clock.scale <= 1.25);
   assert.ok(search.suggestionsLimit >= 1 && search.suggestionsLimit <= 8);
   assert.ok(ui.dimAfterMinutes >= 0);
+  assert.ok([0, 15, 30, 60, 120].includes(ui.idleAfterSeconds));
+  assert.equal(ui.showFavicons, false);
   assert.ok(ui.language === 'es' || ui.language === 'en');
+
+  for (const link of DEFAULT_LINKS) {
+    if (link.color) assert.match(link.color, /^#[0-9a-f]{6}$/i, `invalid color: ${link.color}`);
+  }
 });

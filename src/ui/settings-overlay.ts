@@ -8,6 +8,7 @@ import type { Store } from '../settings/store.ts';
 import {
   clamp,
   DIM_OPTIONS,
+  IDLE_OPTIONS,
   parseImport,
   parseLinksImport,
   type ImportErrorCode,
@@ -566,6 +567,11 @@ export class SettingsOverlay {
         scaleOutput.textContent = `${settings.clock.scale.toFixed(2)}×`;
       });
     }
+
+    const scaleHint = this.doc.createElement('p');
+    scaleHint.className = 'settings__hint';
+    scaleHint.textContent = this.t('clock.scaleHint');
+    panel.appendChild(scaleHint);
   }
 
   private renderAppearancePanel(panel: HTMLElement): void {
@@ -583,6 +589,20 @@ export class SettingsOverlay {
         (settings) => settings.ui.language,
       ),
     );
+
+    panel.appendChild(
+      this.switchField(
+        'appearance.favicons',
+        ui.showFavicons,
+        (checked) => this.updateUi({ showFavicons: checked }),
+        (settings) => settings.ui.showFavicons,
+      ),
+    );
+
+    const faviconHint = this.doc.createElement('p');
+    faviconHint.className = 'settings__hint';
+    faviconHint.textContent = this.t('appearance.favicons.hint');
+    panel.appendChild(faviconHint);
 
     const dimOptions = DIM_OPTIONS.map((minutes) => ({
       value: String(minutes),
@@ -608,6 +628,33 @@ export class SettingsOverlay {
     hint.className = 'settings__hint';
     hint.textContent = this.t('appearance.dim.hint');
     panel.appendChild(hint);
+
+    const idleOptions = IDLE_OPTIONS.map((seconds) => ({
+      value: String(seconds),
+      label:
+        seconds === 0
+          ? this.t('appearance.idle.off')
+          : seconds >= 60
+            ? this.t('appearance.idle.minutes', { minutes: seconds / 60 })
+            : this.t('appearance.idle.seconds', { seconds }),
+    }));
+
+    panel.appendChild(
+      this.selectField(
+        'appearance.idle',
+        idleOptions,
+        String(ui.idleAfterSeconds),
+        (value) => {
+          this.updateUi({ idleAfterSeconds: Number(value) });
+        },
+        (settings) => String(settings.ui.idleAfterSeconds),
+      ),
+    );
+
+    const idleHint = this.doc.createElement('p');
+    idleHint.className = 'settings__hint';
+    idleHint.textContent = this.t('appearance.idle.hint');
+    panel.appendChild(idleHint);
   }
 
   private renderBookmarksPanel(panel: HTMLElement): void {

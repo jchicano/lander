@@ -8,6 +8,7 @@ import {
   clamp,
   mergeSettings,
   normalizeDim,
+  normalizeIdle,
   LIMITS,
 } from '../src/settings/validate.ts';
 
@@ -45,7 +46,7 @@ test('mergeSettings merges known fields and keeps version 1', () => {
     version: 7,
     clock: { format: 12, seconds: true, volume: 0.5 },
     search: { engine: 'duckduckgo', suggestions: false },
-    ui: { language: 'en', dimAfterMinutes: 10 },
+    ui: { language: 'en', dimAfterMinutes: 10, showFavicons: true },
   });
 
   assert.equal(merged.version, 1);
@@ -58,13 +59,14 @@ test('mergeSettings merges known fields and keeps version 1', () => {
   assert.equal(merged.search.suggestionsLimit, DEFAULT_SETTINGS.search.suggestionsLimit);
   assert.equal(merged.ui.language, 'en');
   assert.equal(merged.ui.dimAfterMinutes, 10);
+  assert.equal(merged.ui.showFavicons, true);
 });
 
 test('mergeSettings ignores wrong types per field', () => {
   const merged = mergeSettings({
     clock: { format: 13, seconds: 'yes', date: 1, volume: 'loud', scale: null },
     search: { engine: 'bing', suggestionsLimit: 'many', newTab: 0 },
-    ui: { language: 'fr', dimAfterMinutes: 'soon' },
+    ui: { language: 'fr', dimAfterMinutes: 'soon', showFavicons: 'yes' },
   });
 
   assert.deepEqual(merged, DEFAULT_SETTINGS);
@@ -100,11 +102,19 @@ test('dim attenuation snaps to the allowed options', () => {
   assert.equal(normalizeDim('x'), DEFAULT_SETTINGS.ui.dimAfterMinutes);
 });
 
+test('idle timeout snaps to the allowed options', () => {
+  assert.equal(normalizeIdle(0), 0);
+  assert.equal(normalizeIdle(17), 15);
+  assert.equal(normalizeIdle(55), 60);
+  assert.equal(normalizeIdle(999), 120);
+  assert.equal(normalizeIdle('x'), DEFAULT_SETTINGS.ui.idleAfterSeconds);
+});
+
 test('mergeSettings uses the provided defaults for missing fields', () => {
   const defaults: Settings = {
     ...DEFAULT_SETTINGS,
     clock: { ...DEFAULT_SETTINGS.clock, format: 12, seconds: true },
-    ui: { language: 'en', dimAfterMinutes: 30 },
+    ui: { language: 'en', dimAfterMinutes: 30, idleAfterSeconds: 30, showFavicons: false },
   };
   const merged = mergeSettings({ clock: { volume: 0.4 } }, defaults);
 

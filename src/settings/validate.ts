@@ -16,13 +16,25 @@ export const LIMITS = {
 } as const;
 
 export const DIM_OPTIONS = [0, 5, 10, 30] as const;
+export const IDLE_OPTIONS = [0, 15, 30, 60, 120] as const;
 
 const FORMATS: readonly ClockFormat[] = [12, 24];
 const LANGUAGES: readonly Language[] = ['es', 'en'];
 const ENGINES: readonly SearchEngine[] = ['google', 'duckduckgo'];
 export const KEY_PATTERN = /^[^\s:/?~*]{1,3}$/;
+const COLOR_PATTERN = /^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
-export type LinkField = 'id' | 'name' | 'url' | 'key' | 'search' | 'keywords' | 'list';
+export type LinkField =
+  | 'id'
+  | 'name'
+  | 'url'
+  | 'key'
+  | 'category'
+  | 'search'
+  | 'keywords'
+  | 'featured'
+  | 'color'
+  | 'list';
 
 export type LinkErrorCode =
   | 'invalid-list'
@@ -31,7 +43,8 @@ export type LinkErrorCode =
   | 'name-required'
   | 'url-invalid'
   | 'key-invalid'
-  | 'key-duplicate';
+  | 'key-duplicate'
+  | 'color-invalid';
 
 export interface LinkError {
   index: number;
@@ -54,6 +67,7 @@ export interface LinkDraft {
   search?: string;
   keywords?: string | readonly string[];
   featured?: boolean;
+  color?: string;
 }
 
 export type ImportErrorCode =
@@ -122,6 +136,26 @@ export function normalizeDim(value: unknown): number {
   return best;
 }
 
+/** Snaps an arbitrary idle timeout to the closest allowed option. */
+export function normalizeIdle(value: unknown): number {
+  const numeric = finiteNumber(value);
+  if (numeric === null) return DEFAULT_SETTINGS.ui.idleAfterSeconds;
+
+  const bounded = clamp(numeric, 0, 120);
+  let best: number = IDLE_OPTIONS[0];
+  let bestDistance = Number.POSITIVE_INFINITY;
+
+  for (const option of IDLE_OPTIONS) {
+    const distance = Math.abs(option - bounded);
+    if (distance < bestDistance) {
+      best = option;
+      bestDistance = distance;
+    }
+  }
+
+  return best;
+}
+
 /**
  * Merges a possibly corrupt or partial settings payload with the defaults,
  * field by field. Numeric values are clamped and unknown options fall back.
@@ -171,6 +205,8 @@ export function mergeSettings(
     ui: {
       language: pickOne(uiRaw.language, LANGUAGES, defaults.ui.language),
       dimAfterMinutes: normalizeDim(uiRaw.dimAfterMinutes ?? defaults.ui.dimAfterMinutes),
+      idleAfterSeconds: normalizeIdle(uiRaw.idleAfterSeconds ?? defaults.ui.idleAfterSeconds),
+      showFavicons: readBoolean(uiRaw.showFavicons, defaults.ui.showFavicons),
     },
   };
 }
@@ -178,6 +214,11 @@ export function mergeSettings(
 /** A key is 1–3 visible characters without spaces or palette delimiters. */
 export function isValidKey(key: string): boolean {
   return KEY_PATTERN.test(key);
+}
+
+/** Optional accent color: #rgb, #rrggbb or #rrggbbaa. */
+export function isValidLinkColor(color: string): boolean {
+  return COLOR_PATTERN.test(color.trim());
 }
 
 /** Accepts http(s) URLs with a host and `mailto:` addresses. */
@@ -255,6 +296,7 @@ function readRawDraft(raw: unknown): LinkDraft {
     search: text(record.search),
     keywords: normalizeKeywords(record.keywords),
     featured: readBoolean(record.featured, false),
+    color: text(record.color),
   };
 }
 
@@ -287,6 +329,11 @@ function buildLink(
     }
   }
 
+  const color = draft.color?.trim().toLowerCase() ?? '';
+  if (color && !isValidLinkColor(color)) {
+    errors.push({ index, field: 'color', code: 'color-invalid' });
+  }
+
   if (errors.length > 0) return { link: null, errors };
 
   const category = draft.category?.trim();
@@ -300,6 +347,7 @@ function buildLink(
   if (search) link.search = search;
   if (keywords.length > 0) link.keywords = keywords;
   if (featured) link.featured = true;
+  if (color) link.color = color;
 
   return { link, errors };
 }

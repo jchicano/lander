@@ -32,6 +32,10 @@ opens the full searchable index.
   searchable index.
 - **`~`** or **`Ctrl+,`** (**Cmd+,** on macOS) open and close settings.
 - **Click the clock** to toggle seconds. The change is saved in settings.
+- **Idle:** after the configured delay (30 s by default) settings close, the
+  page returns to the clock and the bookmarks, hints and controls fade out.
+  Move the pointer or press a key to bring them back. Choose another delay or
+  disable it in **Settings → Appearance**.
 - **In the palette:** arrows or `Tab` move, `Enter` opens, `Esc` clears the
   query and then closes. `Ctrl+N` / `Ctrl+P` also move through the list.
 - **In settings:** `Tab` stays inside the panel, `Esc` closes it and focus
@@ -58,10 +62,12 @@ Keys are case-sensitive: `s` is Steam and `S` is Spotify.
 
 Defaults live in `src/config.ts`:
 
-- `DEFAULT_SETTINGS`: clock options, search engine, suggestions, language and
-  dimming.
+- `DEFAULT_SETTINGS`: clock options, search engine, suggestions, language,
+  dimming, the idle screensaver delay and the bookmark icon style.
 - `DEFAULT_LINKS`: example bookmarks with `id`, `name`, `url`, `key`,
-  `category`, `search`, `keywords` and the optional `featured` flag.
+  `category`, `search`, `keywords`, the optional `featured` flag and an
+  optional `color` (`#rgb`, `#rrggbb` or `#rrggbbaa`).
+- `DEFAULT_LINK_COLORS`: accent color applied to each default bookmark id.
 - `FEATURED_LINK_IDS`: default bookmark ids shown on the home page. The array
   keeps its order; matching defaults are exported with `featured: true`.
 - `SEARCH_ENGINES`: available engines (`google` and `duckduckgo`).
@@ -70,9 +76,10 @@ Defaults live in `src/config.ts`:
 The settings panel lets you change the clock, appearance, language, bookmarks
 and data. The bookmark editor supports adding, editing, reordering and deleting
 bookmarks, with validation for name, URL, key (1–3 characters, no spaces or
-`: / ? ~ *`), category, search template and keywords. Tick **Show on home** on a
-bookmark to add it to the curated **Main bookmarks** section; untick it to hide
-it there. The palette still indexes every bookmark.
+`: / ? ~ *`), category, search template, keywords and an optional accent color
+(hex, for example `#6dabd6`; leave it empty for monochrome). Tick **Show on
+home** on a bookmark to add it to the curated **Main bookmarks** section; untick
+it to hide it there. The palette still indexes every bookmark.
 
 Data is stored in localStorage under these keys:
 
@@ -89,15 +96,23 @@ bookmark leaves the current data untouched. If localStorage is blocked, the app
 keeps working in memory for the session.
 
 The UI defaults to English. Spanish is available in **Settings → Appearance**.
+That tab controls dimming, the idle screensaver delay and whether bookmark icons
+are letters or each site's favicon (off by default). **Clock zoom** lives in the
+**Clock** tab and scales the clock only; interface text keeps its size.
 
 ## Privacy
 
-- No analytics, tracking cookies, backend, external fonts or external assets.
+- No analytics, tracking cookies, backend, external fonts or bundled external
+  assets.
 - The only network request is Google Suggest (JSONP), and only after typing at
   least two characters in the palette. Disable it with
   `search.suggestions: false` in `DEFAULT_SETTINGS` (`src/config.ts`) or by
   importing a settings JSON; the settings panel does not expose that switch
   yet.
+- **Show site icons** is off by default. When enabled, the browser requests
+  `/favicon.ico` directly from each bookmark's site to replace the letter. No
+  third-party icon service is involved, and a missing or broken icon falls back
+  to the letter.
 - Links added from the panel stay in your browser. They are never sent to a
   server or committed to the repository. If you publish your own copy, do not
   commit personal links: use the panel or the JSON import/export under **Data**.
@@ -127,30 +142,20 @@ and i18n) is separated from the DOM and tested with `node --test`.
 
 ### Screenshots
 
-The screenshots in `docs/` are generated from the production build with
-headless Chrome:
+The screenshots in `docs/` are generated from the production build at
+1440×900:
 
 ```bash
 npm run build
 npm run preview -- --port 4173
-
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-  --headless=new --hide-scrollbars --force-device-scale-factor=1 \
-  --window-size=1440,900 --virtual-time-budget=3000 \
-  --user-data-dir="$(mktemp -d)" \
-  --screenshot=docs/screenshot.png \
-  http://localhost:4173/lander/
-
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-  --headless=new --hide-scrollbars --force-device-scale-factor=1 \
-  --window-size=1440,900 --virtual-time-budget=3000 \
-  --user-data-dir="$(mktemp -d)" \
-  --screenshot=docs/bookmarks.png \
-  "http://localhost:4173/lander/#bookmarks"
+npm run screenshots
 ```
 
-Both use a temporary empty profile and contain no personal data. The second URL
-opens the curated **Main bookmarks** section directly.
+`scripts/capture-screenshots.mjs` drives headless Chrome through the DevTools
+protocol, so it can lay the page out at the exact viewport size and scroll to
+the curated **Main bookmarks** section before capturing. It uses a temporary
+profile and contains no personal data. Set `LANDER_BASE_URL` to point at another
+preview URL or `CHROME_PATH` to use a different Chrome binary.
 
 ## Deployment
 

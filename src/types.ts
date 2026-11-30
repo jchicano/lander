@@ -13,6 +13,7 @@ export interface Link {
   search?: string;
   keywords?: string[];
   featured?: boolean;
+  color?: string;
 }
 
 export interface ClockSettings {
@@ -37,6 +38,8 @@ export interface SearchSettings {
 export interface UiSettings {
   language: Language;
   dimAfterMinutes: number;
+  idleAfterSeconds: number;
+  showFavicons: boolean;
 }
 
 export interface Settings {
