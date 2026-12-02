@@ -4,9 +4,13 @@ export const STORAGE_KEYS = {
   settings: 'lander.settings.v1',
   links: 'lander.links.v1',
   history: 'lander.history.v1',
+  weather: 'lander.weather.v1',
 } as const;
 
 export const DEFAULT_CATEGORY = 'Other';
+
+/** Used when the weather preview is enabled without a city. */
+export const DEFAULT_WEATHER_PLACE = 'Madrid';
 
 export const SEARCH_ENGINES = {
   google: {
@@ -42,60 +46,98 @@ export const DEFAULT_SETTINGS: Settings = {
     language: 'en',
     dimAfterMinutes: 0,
     idleAfterSeconds: 30,
-    showFavicons: false,
+    showFavicons: true,
+  },
+  weather: {
+    enabled: false,
+    place: DEFAULT_WEATHER_PLACE,
   },
 };
 
 export const DEFAULT_SUGGESTIONS: Record<string, string[]> = {
   g: ['gist.github.com', 'g/trending', 'g/issues', 'g/pulls'],
   r: ['r/r/webdev', 'r/r/web_design', 'r/r/coding', 'r/r/FrontEnd'],
-  t: ['t/explore', 't/notifications', 't/messages', 't/profile'],
 };
 
 /**
- * Curated subset shown on the home page below the clock. The bookmarks editor
+ * Every named command from tilde's default list is shown on the home page, in
+ * the same order, so lander opens with the same markers. The bookmarks editor
  * exposes the same flag as "Show on home"; the palette still indexes every
  * link.
  */
 export const FEATURED_LINK_IDS: ReadonlySet<string> = new Set([
+  'claude',
+  'convex',
+  'discord',
+  'cloudflare',
   'github',
+  'proton',
+  'quickbooks',
   'reddit',
-  'twitter',
-  'spotify',
-  'steam',
-  'product-hunt',
-  'xataka',
-  'forocoches',
+  'slack',
+  'ticktick',
+  'tailscale',
+  'youtube',
 ]);
 
 /**
- * Default accent colors, derived from the original tilde command palette.
- * They are plain hex values so the browser can use them safely as CSS
- * backgrounds and borders.
+ * Default accent colors for the markers. They are plain hex values so the
+ * browser can use them safely as CSS backgrounds and borders.
  */
 export const DEFAULT_LINK_COLORS: Readonly<Record<string, string>> = {
-  github: '#6dabd6',
-  codepen: '#444857',
-  dev: '#f0f17d',
-  reddit: '#ff4500',
-  twitter: '#1da1f2',
+  claude: '#d97757',
+  convex: '#f3b01c',
   discord: '#5865f2',
-  spotify: '#1db954',
-  dixmax: '#ff9113',
-  trakt: '#ed1c24',
-  feedly: '#2bb24c',
-  'product-hunt': '#da552f',
-  xataka: '#78a432',
-  forocoches: '#d90000',
-  burbuja: '#166eac',
-  bhw: '#d7a11a',
-  steam: '#0e578f',
-  '9gag': '#383838',
-  raindrop: '#21cceb',
-  steamgifts: '#2e3c7d',
+  cloudflare: '#f38020',
+  github: '#6dabd6',
+  proton: '#6d4aff',
+  quickbooks: '#2ca01c',
+  reddit: '#ff4500',
+  slack: '#36c5f0',
+  ticktick: '#4772fa',
+  tailscale: '#7c8798',
+  youtube: '#ff0000',
 };
 
+/**
+ * The named commands from the original tilde repository, in the same order.
+ * Nested commands and the author's self-hosted `x/...` services are not
+ * markers, so they are intentionally left out.
+ */
 const BASE_LINKS: Link[] = [
+  {
+    id: 'claude',
+    name: 'Claude',
+    key: 'a',
+    category: 'AI',
+    url: 'https://claude.ai/new',
+    search: '/new?q={}',
+    keywords: ['anthropic', 'ai', 'chat'],
+  },
+  {
+    id: 'convex',
+    name: 'Convex',
+    key: 'c',
+    category: 'Work',
+    url: 'https://dashboard.convex.dev',
+    keywords: ['backend', 'database'],
+  },
+  {
+    id: 'discord',
+    name: 'Discord',
+    key: 'd',
+    category: 'Social',
+    url: 'https://discord.com/channels/@me',
+    keywords: ['chat', 'voice'],
+  },
+  {
+    id: 'cloudflare',
+    name: 'Cloudflare',
+    key: 'f',
+    category: 'Work',
+    url: 'https://dash.cloudflare.com',
+    keywords: ['dns', 'cdn', 'infra'],
+  },
   {
     id: 'github',
     name: 'GitHub',
@@ -106,160 +148,62 @@ const BASE_LINKS: Link[] = [
     keywords: ['git', 'code', 'repos'],
   },
   {
-    id: 'codepen',
-    name: 'CodePen',
-    key: 'c',
+    id: 'proton',
+    name: 'Proton',
+    key: 'p',
     category: 'Work',
-    url: 'https://codepen.io',
-    search: '/search/pens?q={}',
-    keywords: ['pens', 'frontend'],
+    url: 'https://mail.proton.me/u/0/inbox',
+    keywords: ['mail', 'email', 'privacy'],
   },
   {
-    id: 'dev',
-    name: 'DEV',
-    key: 'd',
+    id: 'quickbooks',
+    name: 'QuickBooks',
+    key: 'q',
     category: 'Work',
-    url: 'https://dev.to',
-    search: '/search?q={}',
-    keywords: ['blog', 'articles'],
+    url: 'https://qbo.intuit.com',
+    keywords: ['accounting', 'invoices', 'finance'],
   },
   {
     id: 'reddit',
     name: 'Reddit',
     key: 'r',
-    category: 'Lurk',
+    category: 'Social',
     url: 'https://www.reddit.com',
     search: '/search?q={}',
-    keywords: ['subreddits'],
+    keywords: ['subreddits', 'forum'],
   },
   {
-    id: 'twitter',
-    name: 'Twitter',
-    key: 't',
-    category: 'Lurk',
-    url: 'https://www.twitter.com',
-    search: '/search?q={}',
-    keywords: ['x', 'social'],
-  },
-  {
-    id: 'discord',
-    name: 'Discord',
-    key: 'i',
-    category: 'Lurk',
-    url: 'https://discord.com/app',
-    keywords: ['chat', 'voice'],
-  },
-  {
-    id: 'spotify',
-    name: 'Spotify',
-    key: 'S',
-    category: 'Media',
-    url: 'https://open.spotify.com',
-    search: '/search/{}',
-    keywords: ['music', 'podcasts'],
-  },
-  {
-    id: 'dixmax',
-    name: 'DixMax',
-    key: 'D',
-    category: 'Media',
-    url: 'https://dixmax.cc',
-    search: '/?view=search&q={}',
-    keywords: ['movies', 'series', 'streaming'],
-  },
-  {
-    id: 'trakt',
-    name: 'Trakt',
-    key: 'T',
-    category: 'Media',
-    url: 'https://trakt.tv',
-    search: '/search?query={}',
-    keywords: ['tv', 'movies', 'tracking'],
-  },
-  {
-    id: 'feedly',
-    name: 'Feedly',
-    key: 'F',
-    category: 'Read',
-    url: 'https://feedly.com/i',
-    search: '/discover/sources/search/topic/{}',
-    keywords: ['rss', 'news'],
-  },
-  {
-    id: 'product-hunt',
-    name: 'Product Hunt',
-    key: 'p',
-    category: 'Read',
-    url: 'https://www.producthunt.com',
-    search: '/search?q={}',
-    keywords: ['hunt', 'products', 'startups'],
-  },
-  {
-    id: 'xataka',
-    name: 'Xataka',
-    key: 'x',
-    category: 'Read',
-    url: 'https://www.xataka.com',
-    keywords: ['tech', 'news', 'spanish'],
-  },
-  {
-    id: 'forocoches',
-    name: 'ForoCoches',
-    key: 'f',
-    category: 'Forums',
-    url: 'https://forocoches.com',
-    keywords: ['fc', 'forum'],
-  },
-  {
-    id: 'burbuja',
-    name: 'Burbuja',
-    key: 'b',
-    category: 'Forums',
-    url: 'https://www.burbuja.info/inmobiliaria/forums/#',
-    keywords: ['real-estate', 'forum'],
-  },
-  {
-    id: 'bhw',
-    name: 'BHW',
-    key: 'B',
-    category: 'Forums',
-    url: 'https://www.blackhatworld.com/',
-    keywords: ['seo', 'marketing', 'forum'],
-  },
-  {
-    id: 'steam',
-    name: 'Steam',
+    id: 'slack',
+    name: 'Slack',
     key: 's',
-    category: 'Personal',
-    url: 'https://store.steampowered.com',
-    search: '/search/?term={}',
-    keywords: ['games', 'gaming'],
+    category: 'Work',
+    url: 'https://app.slack.com/client/T03VB9LJ0AF',
+    keywords: ['chat', 'team'],
   },
   {
-    id: '9gag',
-    name: '9GAG',
-    key: '9',
-    category: 'Personal',
-    url: 'https://9gag.com',
-    search: '/search/?query={}',
-    keywords: ['memes', 'fun'],
+    id: 'ticktick',
+    name: 'TickTick',
+    key: 't',
+    category: 'Work',
+    url: 'https://ticktick.com/webapp/#q/today/tasks',
+    keywords: ['tasks', 'todo', 'productivity'],
   },
   {
-    id: 'raindrop',
-    name: 'Raindrop',
-    key: '-',
-    category: 'Personal',
-    url: 'https://app.raindrop.io/my/-1',
-    keywords: ['bookmarks', 'links'],
+    id: 'tailscale',
+    name: 'Tailscale',
+    key: 'x',
+    category: 'Work',
+    url: 'https://login.tailscale.com/admin',
+    keywords: ['vpn', 'network'],
   },
   {
-    id: 'steamgifts',
-    name: 'SteamGifts',
-    key: 'sg',
-    category: 'Personal',
-    url: 'https://steamgifts.com',
-    search: '/giveaways/search?q={}',
-    keywords: ['giveaways', 'steam'],
+    id: 'youtube',
+    name: 'YouTube',
+    key: 'y',
+    category: 'Media',
+    url: 'https://www.youtube.com/feed/subscriptions',
+    search: '/results?search_query={}',
+    keywords: ['video', 'videos', 'music'],
   },
 ];
 

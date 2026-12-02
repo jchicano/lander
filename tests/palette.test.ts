@@ -63,12 +63,19 @@ test('parser opens an exact key', () => {
 });
 
 test('parser keeps shortcut keys case-sensitive', () => {
-  assert.equal(resolveQuery('s', context()).redirect, 'https://store.steampowered.com');
-  assert.equal(resolveQuery('S', context()).redirect, 'https://open.spotify.com');
+  assert.equal(resolveQuery('g', context()).redirect, 'https://github.com');
+  assert.equal(
+    resolveQuery('s', context()).redirect,
+    'https://app.slack.com/client/T03VB9LJ0AF',
+  );
 
   const upperG = resolveQuery('G', context());
   assert.equal(upperG.kind, 'search');
   assert.equal(upperG.redirect, 'https://www.google.com/search?q=G');
+
+  const upperS = resolveQuery('S', context());
+  assert.equal(upperS.kind, 'search');
+  assert.equal(upperS.redirect, 'https://www.google.com/search?q=S');
 });
 
 test('parser searches inside a command and encodes the query', () => {
@@ -106,7 +113,7 @@ test('parser resolves full URLs and domains', () => {
 });
 
 test('parser rejects commands without search and malformed URLs', () => {
-  const noSearch = resolveQuery('i:chat', context());
+  const noSearch = resolveQuery('d:chat', context());
   assert.equal(noSearch.kind, 'invalid');
   assert.equal(noSearch.reason, 'link-has-no-search');
   assert.equal(noSearch.redirect, null);

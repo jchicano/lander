@@ -35,20 +35,46 @@ test('featured defaults keep their declaration order', () => {
   const featured = DEFAULT_LINKS.filter((link) => link.featured === true).map((link) => link.id);
 
   assert.deepEqual(featured, [
+    'claude',
+    'convex',
+    'discord',
+    'cloudflare',
     'github',
+    'proton',
+    'quickbooks',
     'reddit',
-    'twitter',
-    'spotify',
-    'product-hunt',
-    'xataka',
-    'forocoches',
-    'steam',
+    'slack',
+    'ticktick',
+    'tailscale',
+    'youtube',
   ]);
   assert.deepEqual(new Set(featured), new Set(FEATURED_LINK_IDS));
 });
 
+test('default markers mirror tilde named commands', () => {
+  const markers = DEFAULT_LINKS.filter((link) => link.featured === true).map((link) => ({
+    key: link.key,
+    url: link.url,
+  }));
+
+  assert.deepEqual(markers, [
+    { key: 'a', url: 'https://claude.ai/new' },
+    { key: 'c', url: 'https://dashboard.convex.dev' },
+    { key: 'd', url: 'https://discord.com/channels/@me' },
+    { key: 'f', url: 'https://dash.cloudflare.com' },
+    { key: 'g', url: 'https://github.com' },
+    { key: 'p', url: 'https://mail.proton.me/u/0/inbox' },
+    { key: 'q', url: 'https://qbo.intuit.com' },
+    { key: 'r', url: 'https://www.reddit.com' },
+    { key: 's', url: 'https://app.slack.com/client/T03VB9LJ0AF' },
+    { key: 't', url: 'https://ticktick.com/webapp/#q/today/tasks' },
+    { key: 'x', url: 'https://login.tailscale.com/admin' },
+    { key: 'y', url: 'https://www.youtube.com/feed/subscriptions' },
+  ]);
+});
+
 test('default settings stay inside their allowed ranges', () => {
-  const { clock, search, ui } = DEFAULT_SETTINGS;
+  const { clock, search, ui, weather } = DEFAULT_SETTINGS;
 
   assert.ok(clock.format === 12 || clock.format === 24);
   assert.ok(clock.volume >= 0 && clock.volume <= 1);
@@ -56,8 +82,10 @@ test('default settings stay inside their allowed ranges', () => {
   assert.ok(search.suggestionsLimit >= 1 && search.suggestionsLimit <= 8);
   assert.ok(ui.dimAfterMinutes >= 0);
   assert.ok([0, 15, 30, 60, 120].includes(ui.idleAfterSeconds));
-  assert.equal(ui.showFavicons, false);
+  assert.equal(ui.showFavicons, true);
   assert.ok(ui.language === 'es' || ui.language === 'en');
+  assert.equal(weather.enabled, false);
+  assert.ok(weather.place.trim().length > 0);
 
   for (const link of DEFAULT_LINKS) {
     if (link.color) assert.match(link.color, /^#[0-9a-f]{6}$/i, `invalid color: ${link.color}`);

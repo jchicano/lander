@@ -1,11 +1,11 @@
 .clock {
-  --bone: #f4f3ee;
-  --card-top: #313136;
-  --card-bottom: #19191c;
-  --top-face-start: #313136;
-  --top-face-end: #232327;
-  --bottom-face-start: #1c1c1f;
-  --bottom-face-end: #29292d;
+  --bone: #e9e8e4;
+  --card-top: #232327;
+  --card-bottom: #141416;
+  --top-face-start: #232327;
+  --top-face-end: #1a1a1d;
+  --bottom-face-start: #151517;
+  --bottom-face-end: #202023;
   display: flex;
   width: 100%;
   max-width: 100%;
@@ -17,29 +17,34 @@
   -webkit-user-select: none;
 }
 
+/*
+ * Fliqlo-like proportions: one rounded card per time unit ("HH", "MM", "SS").
+ * The width is the smaller of what the viewport allows horizontally and
+ * vertically, so the clock keeps the same distribution on every screen and
+ * simply resizes instead of cropping.
+ */
 .clock__scale {
-  --n: 4;
-  --groups: 2;
-  --gap-factor: 0.06;
-  --group-gap-factor: 0.14;
-  --sep-factor: 0.32;
-  --meridiem-factor: 0;
+  --n: 2;
+  --cols: var(--n);
+  --rows: 1;
+  --gap-factor: 0.12;
+  --row-gap-factor: 0.08;
+  --card-ratio: 0.96;
   --scale: 1;
   --fit: max(1, var(--scale));
-  --available: min(calc(100vw - 3rem), 1600px);
-  --total: calc(
-    var(--n) + (var(--n) - var(--groups)) * var(--gap-factor) +
-      (var(--groups) - 1) * var(--group-gap-factor) + (var(--groups) - 1) * var(--sep-factor) +
-      var(--meridiem-factor)
+  --avail-w: min(94vw, 1600px);
+  /* Leaves room for the date, the bottom hint and the scroll cue. */
+  --avail-h: calc(100dvh - 15rem);
+  --total: calc(var(--cols) + (var(--cols) - 1) * var(--gap-factor));
+  --card-w: min(
+    calc(var(--avail-w) / var(--fit) / var(--total)),
+    calc(var(--avail-h) / var(--fit) / var(--rows))
   );
-  --card-w: calc(var(--available) / var(--fit) / var(--total));
-  --card-h: calc(var(--card-w) / 0.72);
+  --card-h: calc(var(--card-w) * var(--card-ratio));
   --digit-font: calc(var(--card-h) * 0.76);
-  --sep-w: calc(var(--card-w) * var(--sep-factor));
-  --sep-dot: calc(var(--card-w) * 0.07);
   --gap: calc(var(--card-w) * var(--gap-factor));
-  --group-gap: calc(var(--card-w) * var(--group-gap-factor));
-  --radius: calc(var(--card-w) * 0.075);
+  --row-gap: calc(var(--card-w) * var(--row-gap-factor));
+  --radius: calc(var(--card-w) * 0.07);
   --flip-duration: 500ms;
   width: fit-content;
   margin: 0 auto;
@@ -49,29 +54,24 @@
 
 @supports (container-type: inline-size) {
   .clock__scale {
-    --available: min(100cqw, 94vw, 1600px);
+    --avail-w: min(100cqw, 94vw, 1600px);
   }
 }
 
 .clock[data-seconds='true'] .clock__scale {
-  --n: 6;
-  --groups: 3;
-}
-
-.clock[data-format='12'] .clock__scale {
-  --meridiem-factor: 0.5;
+  --n: 3;
 }
 
 .clock__time {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--group-gap);
+  gap: var(--gap);
 }
 
 .clock__group {
+  position: relative;
   display: flex;
-  gap: var(--gap);
 }
 
 .flip-card__slot {
@@ -186,72 +186,59 @@
   animation: flip-down var(--flip-duration) var(--ease) both;
 }
 
-.flip-card::after {
+/* Fliqlo keeps a single hairline where the two halves meet, no hinges. The
+ * static line lives on the card so it rotates with the cascade. While a card
+ * is flipping it is swapped for an identical line on the slot, outside the
+ * card's 3D context, so the rotating flap can never clip part of it and the
+ * seam width stays constant through the flip. */
+.flip-card::after,
+.flip-card__slot::after {
   content: '';
   position: absolute;
   top: 50%;
   left: 0;
   right: 0;
   height: 1px;
-  z-index: 4;
   transform: translateY(-50%);
   background: rgba(0, 0, 0, 0.8);
   pointer-events: none;
 }
 
-.flip-card__hinge {
-  position: absolute;
-  top: 50%;
+.flip-card::after {
+  z-index: 4;
+}
+
+.flip-card.is-flipping::after {
+  opacity: 0;
+}
+
+.flip-card__slot::after {
   z-index: 10;
-  width: calc(var(--card-w) * 0.055);
-  height: calc(var(--card-h) * 0.03);
-  border-radius: 999px;
-  pointer-events: none;
-  transform: translateY(-50%);
-  background: linear-gradient(180deg, #6a6a6e 0%, #2c2c30 100%);
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+  opacity: 0;
 }
 
-.flip-card__hinge--left {
-  left: calc(var(--card-w) * 0.04);
-}
-
-.flip-card__hinge--right {
-  right: calc(var(--card-w) * 0.04);
-}
-
-.clock__sep {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: calc(var(--sep-dot) * 1.7);
-  width: var(--sep-w);
-}
-
-.clock__sep i {
-  display: block;
-  width: var(--sep-dot);
-  height: var(--sep-dot);
-  border-radius: 50%;
-  background: var(--bone);
+.flip-card__slot.is-flipping::after {
+  opacity: 1;
 }
 
 .clock__meridiem {
-  align-self: center;
-  width: calc(var(--card-w) * 0.42);
-  margin-left: calc(var(--gap) * 0.5);
-  font-size: clamp(11px, calc(var(--card-h) * 0.08), 18px);
+  position: absolute;
+  bottom: calc(var(--card-h) * 0.06);
+  left: calc(var(--card-w) * 0.07);
+  z-index: 5;
+  font-size: clamp(10px, calc(var(--card-h) * 0.075), 20px);
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
+  line-height: 1;
   text-align: left;
-  color: var(--muted);
+  color: rgba(233, 232, 228, 0.72);
+  pointer-events: none;
 }
 
 .clock__date {
   display: block;
-  margin-top: calc(var(--card-h) * 0.12);
-  font-size: clamp(10px, calc(var(--card-w) * 0.075), 18px);
+  margin-top: calc(var(--card-h) * 0.1);
+  font-size: clamp(10px, calc(var(--card-w) * 0.035), 18px);
   font-weight: 600;
   letter-spacing: 0.22em;
   text-transform: uppercase;
@@ -268,7 +255,7 @@
 }
 
 .clock[data-flaps='false'] .flip-card::after,
-.clock[data-flaps='false'] .flip-card__hinge {
+.clock[data-flaps='false'] .flip-card__slot::after {
   display: none;
 }
 
@@ -294,6 +281,19 @@
   to {
     transform: rotateX(0deg);
     opacity: 1;
+  }
+}
+
+/* Portrait phones follow the Fliqlo app: hours above minutes, same cards. */
+@media (max-width: 720px) and (orientation: portrait) {
+  .clock__scale {
+    --cols: 1;
+    --rows: var(--n);
+  }
+
+  .clock__time {
+    flex-direction: column;
+    gap: var(--row-gap);
   }
 }
 

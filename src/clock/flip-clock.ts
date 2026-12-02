@@ -14,6 +14,7 @@ import { createSound, type FlipSound } from './sound.ts';
 
 interface FlipCard {
   card: HTMLElement;
+  slot: HTMLElement;
   flap: HTMLElement;
   upper: HTMLElement;
   lower: HTMLElement;
@@ -215,45 +216,33 @@ export class FlipClock {
     const parts = getClockParts(now, this.options());
     this.lastBucket = timeBucket(now, this.settings.seconds);
 
-    const segments = [parts.hours, parts.minutes];
-    if (this.settings.seconds) segments.push(parts.seconds);
+    const segments = this.segments(parts);
 
-    let digitIndex = 0;
     segments.forEach((segment, index) => {
-      if (index > 0) {
-        this.timeEl.appendChild(this.createSeparator());
-      }
       const group = document.createElement('span');
       group.className = 'clock__group';
-      for (const char of segment) {
-        group.appendChild(this.createCard(char, digitIndex));
-        digitIndex += 1;
-      }
+      group.appendChild(this.createCard(segment, index));
       this.timeEl.appendChild(group);
-    });
 
-    if (this.settings.format === 12) {
-      this.meridiemEl = document.createElement('span');
-      this.meridiemEl.className = 'clock__meridiem';
-      this.meridiemEl.setAttribute('aria-hidden', 'true');
-      this.timeEl.appendChild(this.meridiemEl);
-    }
+      // Fliqlo prints AM/PM inside the first card, bottom-left.
+      if (index === 0 && this.settings.format === 12) {
+        this.meridiemEl = document.createElement('span');
+        this.meridiemEl.className = 'clock__meridiem';
+        this.meridiemEl.setAttribute('aria-hidden', 'true');
+        group.appendChild(this.meridiemEl);
+      }
+    });
 
     this.updateMeridiem(parts);
     this.updateLabel(now);
     this.updateDate(now);
   }
 
-  private createSeparator(): HTMLSpanElement {
-    const separator = document.createElement('span');
-    separator.className = 'clock__sep';
-    separator.setAttribute('aria-hidden', 'true');
-
-    const dotTop = document.createElement('i');
-    const dotBottom = document.createElement('i');
-    separator.append(dotTop, dotBottom);
-
-    return separator;
+  /** One flip card per unit, like Fliqlo: "HH", "MM" and optionally "SS". */
+  private segments(parts: ClockParts): string[] {
+    const values = [parts.hours, parts.minutes];
+    if (this.settings.seconds) values.push(parts.seconds);
+    return values;
   }
 
   private createCard(digit: string, index: number): HTMLSpanElement {
@@ -295,19 +284,12 @@ export class FlipClock {
     back.appendChild(backDigit);
     flap.append(front, back);
 
-    const hingeLeft = document.createElement('span');
-    hingeLeft.className = 'flip-card__hinge flip-card__hinge--left';
-    const hingeRight = document.createElement('span');
-    hingeRight.className = 'flip-card__hinge flip-card__hinge--right';
-
     card.append(upper, lower, flap);
     slot.appendChild(card);
-    // Hinges live outside the card's 3D context so the rotating flap cannot
-    // cover their lower half during the flip.
-    slot.append(hingeLeft, hingeRight);
 
     this.cards.push({
       card,
+      slot,
       flap,
       upper: upperDigit,
       lower: lowerDigit,
@@ -323,11 +305,12 @@ export class FlipClock {
     const now = new Date();
     const parts = getClockParts(now, this.options());
     const instantUpdate = instant || prefersReducedMotion();
+    const targets = this.segments(parts);
     let changed = false;
 
     for (let i = 0; i < this.cards.length; i += 1) {
       const card = this.cards[i];
-      const target = parts.groups[i];
+      const target = targets[i];
       if (card === undefined || target === undefined || card.digit === target) continue;
 
       changed = true;
@@ -360,6 +343,7 @@ export class FlipClock {
     card.front.textContent = digit;
     card.back.textContent = digit;
     card.card.classList.remove('is-flipping');
+    card.slot.classList.remove('is-flipping');
   }
 
   private flipTo(card: FlipCard, next: string): void {
@@ -384,8 +368,10 @@ export class FlipClock {
     card.back.textContent = next;
 
     card.card.classList.remove('is-flipping');
+    card.slot.classList.remove('is-flipping');
     void card.card.offsetWidth;
     card.card.classList.add('is-flipping');
+    card.slot.classList.add('is-flipping');
 
     card.timer = setTimeout(() => {
       card.timer = undefined;
@@ -394,6 +380,7 @@ export class FlipClock {
       card.front.textContent = next;
       card.back.textContent = next;
       card.card.classList.remove('is-flipping');
+      card.slot.classList.remove('is-flipping');
     }, FLIP_SETTLE_MS);
   }
 

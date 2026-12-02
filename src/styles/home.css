@@ -117,10 +117,9 @@ body {
 
 .home-bookmarks__card:hover,
 .home-bookmarks__card:focus-visible {
-  border-color: var(--fg);
+  border-color: #3a3a3f;
   border-left-color: var(--link-color, var(--fg));
-  background: var(--fg);
-  color: var(--bg);
+  background: #151518;
   outline-offset: 2px;
 }
 
@@ -145,11 +144,21 @@ body {
   position: absolute;
   inset: 0;
   margin: auto;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   opacity: 0;
-  border-radius: 3px;
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.8));
   object-fit: contain;
+  transition: opacity 160ms var(--ease);
+}
+
+.home-bookmarks__key.has-favicon {
+  border-color: transparent;
+  background: transparent;
+}
+
+.home-bookmarks__letter {
+  transition: opacity 160ms var(--ease);
 }
 
 .home-bookmarks__key.has-favicon .home-bookmarks__letter {
@@ -160,11 +169,30 @@ body {
   opacity: 1;
 }
 
+/* Like tilde, the shortcut key replaces the favicon on hover and focus. */
+.home-bookmarks__card:hover .home-bookmarks__key.has-favicon .home-bookmarks__letter,
+.home-bookmarks__card:focus-visible .home-bookmarks__key.has-favicon .home-bookmarks__letter {
+  opacity: 1;
+}
+
+.home-bookmarks__card:hover .home-bookmarks__key.has-favicon .home-bookmarks__favicon,
+.home-bookmarks__card:focus-visible .home-bookmarks__key.has-favicon .home-bookmarks__favicon {
+  opacity: 0;
+}
+
 .home-bookmarks__card:hover .home-bookmarks__key,
 .home-bookmarks__card:focus-visible .home-bookmarks__key {
-  border-color: rgba(0, 0, 0, 0.25);
+  border-color: var(--link-color, var(--line));
+  background: #18181b;
+  box-shadow: none;
+  color: var(--link-color, var(--fg));
+}
+
+/* A loaded favicon (and its key on hover) stands on its own, without a chip. */
+.home-bookmarks__card:hover .home-bookmarks__key.has-favicon,
+.home-bookmarks__card:focus-visible .home-bookmarks__key.has-favicon {
+  border-color: transparent;
   background: transparent;
-  color: var(--bg);
 }
 
 .home-bookmarks__body {
@@ -193,7 +221,7 @@ body {
 
 .home-bookmarks__card:hover .home-bookmarks__meta,
 .home-bookmarks__card:focus-visible .home-bookmarks__meta {
-  color: rgba(0, 0, 0, 0.62);
+  color: var(--muted);
 }
 
 .home-bookmarks__empty {

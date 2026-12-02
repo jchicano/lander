@@ -116,6 +116,12 @@ function readNumber(value: unknown, fallback: number): number {
   return finiteNumber(value) ?? fallback;
 }
 
+function readPlace(value: unknown, fallback: string): string {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) return fallback;
+  return text.slice(0, 80);
+}
+
 /** Snaps an arbitrary attenuation to the closest allowed option. */
 export function normalizeDim(value: unknown): number {
   const numeric = finiteNumber(value);
@@ -168,6 +174,7 @@ export function mergeSettings(
   const clockRaw = isRecord(raw.clock) ? raw.clock : {};
   const searchRaw = isRecord(raw.search) ? raw.search : {};
   const uiRaw = isRecord(raw.ui) ? raw.ui : {};
+  const weatherRaw = isRecord(raw.weather) ? raw.weather : {};
 
   return {
     version: 1,
@@ -207,6 +214,10 @@ export function mergeSettings(
       dimAfterMinutes: normalizeDim(uiRaw.dimAfterMinutes ?? defaults.ui.dimAfterMinutes),
       idleAfterSeconds: normalizeIdle(uiRaw.idleAfterSeconds ?? defaults.ui.idleAfterSeconds),
       showFavicons: readBoolean(uiRaw.showFavicons, defaults.ui.showFavicons),
+    },
+    weather: {
+      enabled: readBoolean(weatherRaw.enabled, defaults.weather.enabled),
+      place: readPlace(weatherRaw.place, defaults.weather.place),
     },
   };
 }

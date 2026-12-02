@@ -250,7 +250,7 @@ export function buildLinkPathUrl(link: Link, path: string): string | null {
 
 /**
  * Classifies the raw input without resolving the final redirect.
- * Keys are case-sensitive on purpose: `s` is Steam and `S` is Spotify.
+ * Keys are case-sensitive on purpose: `g` is GitHub and `G` is a web search.
  */
 export function parseQuery(raw: string, links: readonly Link[]): ParsedQuery {
   const input = raw.trim();

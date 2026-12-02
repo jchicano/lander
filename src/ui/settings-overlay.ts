@@ -1,4 +1,5 @@
 import type { LanderExport, Link, Settings } from '../types.ts';
+import { DEFAULT_SETTINGS } from '../config.ts';
 import {
   createTranslator,
   type MessageKey,
@@ -391,6 +392,30 @@ export class SettingsOverlay {
     return label;
   }
 
+  private textField(
+    labelKey: MessageKey,
+    current: string,
+    onChange: (value: string) => void,
+    syncValue: (settings: Settings) => string,
+  ): HTMLLabelElement {
+    const { label } = this.field(labelKey);
+    const input = this.doc.createElement('input');
+    input.type = 'text';
+    input.className = 'settings__input';
+    input.value = current;
+    input.maxLength = 80;
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.addEventListener('change', () => onChange(input.value));
+
+    label.appendChild(input);
+    this.syncers.push((settings) => {
+      input.value = syncValue(settings);
+    });
+
+    return label;
+  }
+
   private switchField(
     labelKey: MessageKey,
     checked: boolean,
@@ -460,6 +485,19 @@ export class SettingsOverlay {
     this.settingsStore.update((settings) => ({
       ...settings,
       ui: { ...settings.ui, ...patch },
+    }));
+  }
+
+  private updateWeather(patch: Partial<Settings['weather']>): void {
+    this.settingsStore.update((settings) => ({
+      ...settings,
+      weather: {
+        ...settings.weather,
+        ...patch,
+        ...(patch.place !== undefined
+          ? { place: patch.place.trim() || DEFAULT_SETTINGS.weather.place }
+          : {}),
+      },
     }));
   }
 
@@ -576,6 +614,7 @@ export class SettingsOverlay {
 
   private renderAppearancePanel(panel: HTMLElement): void {
     const ui = this.currentSettings.ui;
+    const weather = this.currentSettings.weather;
 
     panel.appendChild(
       this.selectField(
@@ -655,6 +694,39 @@ export class SettingsOverlay {
     idleHint.className = 'settings__hint';
     idleHint.textContent = this.t('appearance.idle.hint');
     panel.appendChild(idleHint);
+
+    const weatherGroup = this.doc.createElement('div');
+    weatherGroup.className = 'settings__group';
+
+    weatherGroup.appendChild(
+      this.switchField(
+        'appearance.weather',
+        weather.enabled,
+        (checked) => this.updateWeather({ enabled: checked }),
+        (settings) => settings.weather.enabled,
+      ),
+    );
+
+    const weatherHint = this.doc.createElement('p');
+    weatherHint.className = 'settings__hint';
+    weatherHint.textContent = this.t('appearance.weather.hint');
+    weatherGroup.appendChild(weatherHint);
+
+    weatherGroup.appendChild(
+      this.textField(
+        'appearance.weather.place',
+        weather.place,
+        (value) => this.updateWeather({ place: value }),
+        (settings) => settings.weather.place,
+      ),
+    );
+
+    const placeHint = this.doc.createElement('p');
+    placeHint.className = 'settings__hint';
+    placeHint.textContent = this.t('appearance.weather.placeHint');
+    weatherGroup.appendChild(placeHint);
+
+    panel.appendChild(weatherGroup);
   }
 
   private renderBookmarksPanel(panel: HTMLElement): void {

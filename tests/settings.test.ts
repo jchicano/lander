@@ -72,6 +72,19 @@ test('mergeSettings ignores wrong types per field', () => {
   assert.deepEqual(merged, DEFAULT_SETTINGS);
 });
 
+test('mergeSettings normalizes the weather preview', () => {
+  const merged = mergeSettings({
+    weather: { enabled: true, place: '  A Coruña  ' },
+  });
+  assert.equal(merged.weather.enabled, true);
+  assert.equal(merged.weather.place, 'A Coruña');
+
+  const fallback = mergeSettings({
+    weather: { enabled: 'yes', place: '   ' },
+  });
+  assert.deepEqual(fallback, DEFAULT_SETTINGS);
+});
+
 test('mergeSettings clamps volume, scale and the suggestions limit', () => {
   const high = mergeSettings({
     clock: { volume: 9, scale: 9 },

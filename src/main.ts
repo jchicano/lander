@@ -3,6 +3,7 @@ import './styles/clock.css';
 import './styles/palette.css';
 import './styles/settings.css';
 import './styles/home.css';
+import './styles/weather.css';
 
 import { DEFAULT_LINKS, DEFAULT_SETTINGS, SEARCH_ENGINES, STORAGE_KEYS } from './config.ts';
 import { FlipClock } from './clock/flip-clock.ts';
@@ -14,6 +15,7 @@ import { createStore } from './settings/store.ts';
 import { mergeSettings, validateLinks } from './settings/validate.ts';
 import { HomeBookmarks } from './ui/home-bookmarks.ts';
 import { SettingsOverlay } from './ui/settings-overlay.ts';
+import { WeatherPreview } from './ui/weather-preview.ts';
 import { isHtmlElement } from './ui/dom.ts';
 import type { Link, Settings } from './types.ts';
 
@@ -65,6 +67,28 @@ clock.mount(screen);
 
 app.appendChild(home);
 
+const weather = new WeatherPreview({ settings: settingsStore.get() });
+home.appendChild(weather.element);
+
+let scrollIntent: 'up' | 'down' | null = null;
+let touchStartY: number | null = null;
+
+function modalsOpen(): boolean {
+  return (
+    document.body.classList.contains('palette-open') ||
+    document.body.classList.contains('settings-open')
+  );
+}
+
+function atTop(): boolean {
+  return window.scrollY <= 2;
+}
+
+function suppressWeather(): void {
+  scrollIntent = null;
+  weather.hide();
+}
+
 const palette = new Palette({
   links: linksStore.get(),
   settings: settingsStore.get(),
@@ -72,6 +96,7 @@ const palette = new Palette({
   history,
   onOpenChange: (open) => {
     document.body.classList.toggle('palette-open', open);
+    if (open) suppressWeather();
   },
 });
 palette.mount();
@@ -129,6 +154,7 @@ const scrollBehavior = (): ScrollBehavior =>
     : 'smooth';
 
 const pageToBookmarks = (): void => {
+  weather.hide();
   bookmarks.element.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
 };
 
@@ -188,6 +214,106 @@ window.addEventListener(
   { passive: false },
 );
 
+// Weather preview: a hidden strip revealed by the first scroll gesture at the
+// clock. The next gesture down goes to the bookmarks; scrolling up hides it.
+window.addEventListener(
+  'wheel',
+  (event) => {
+    if (event.ctrlKey || modalsOpen()) return;
+
+    const delta = event.deltaY;
+    if (delta === 0) return;
+
+    scrollIntent = delta < 0 ? 'up' : 'down';
+
+    if (!atTop()) {
+      if (delta > 0) weather.hide();
+      return;
+    }
+
+    if (!weather.isEnabled()) return;
+
+    // Ignore the momentum of the gesture that just revealed or hid the strip.
+    if (performance.now() < wheelLockUntil) return;
+
+    if (weather.isVisible()) {
+      if (delta < 0) {
+        weather.hide();
+        wheelLockUntil = performance.now() + 800;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      } else {
+        // Let the regular handler move to the bookmarks screen.
+        weather.hide();
+      }
+      return;
+    }
+
+    weather.show();
+    wheelLockUntil = performance.now() + 800;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  },
+  { passive: false, capture: true },
+);
+
+window.addEventListener(
+  'touchstart',
+  (event) => {
+    touchStartY = event.touches.length === 1 ? (event.touches[0]?.clientY ?? null) : null;
+  },
+  { passive: true },
+);
+
+window.addEventListener(
+  'touchmove',
+  (event) => {
+    const start = touchStartY;
+    const current = event.touches[0]?.clientY;
+    if (start === null || current === undefined || modalsOpen()) return;
+
+    const delta = current - start;
+    if (Math.abs(delta) < 24) return;
+
+    touchStartY = null;
+    scrollIntent = delta > 0 ? 'up' : 'down';
+
+    if (!atTop()) {
+      if (delta < 0) weather.hide();
+      return;
+    }
+
+    if (!weather.isEnabled()) return;
+
+    if (weather.isVisible()) {
+      weather.hide();
+      // Finger up lets the regular scroll continue to the bookmarks screen.
+      if (delta > 0) event.preventDefault();
+      return;
+    }
+
+    weather.show();
+    event.preventDefault();
+  },
+  { passive: false },
+);
+
+window.addEventListener(
+  'scroll',
+  () => {
+    if (modalsOpen()) return;
+    if (atTop()) {
+      if (scrollIntent === 'up' && weather.isEnabled() && !weather.isVisible()) {
+        weather.show();
+        wheelLockUntil = performance.now() + 800;
+      }
+    } else {
+      weather.hide();
+    }
+  },
+  { passive: true },
+);
+
 let settingsOpen = false;
 let dimTimer: ReturnType<typeof setTimeout> | undefined;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -227,6 +353,7 @@ const overlay = new SettingsOverlay({
     document.body.classList.toggle('settings-open', open);
     palette.setSuppressed(open);
     if (open) {
+      suppressWeather();
       home.classList.remove('is-dimmed');
       if (dimTimer !== undefined) {
         clearTimeout(dimTimer);
@@ -256,6 +383,7 @@ function enterIdle(): void {
   if (seconds <= 0) return;
 
   idleTimer = undefined;
+  suppressWeather();
   overlay.close();
   palette.close();
   home.classList.add('is-idle');
@@ -314,6 +442,22 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+document.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.isComposing || modalsOpen() || isEditable(event.target)) {
+    return;
+  }
+
+  if (event.key === 'Escape') {
+    weather.hide();
+    return;
+  }
+
+  if ((event.key === 'ArrowUp' || event.key === 'PageUp') && atTop()) {
+    scrollIntent = 'up';
+    weather.show();
+  }
+});
+
 document.addEventListener(
   'pointerdown',
   () => {
@@ -335,6 +479,7 @@ settingsStore.subscribe((next) => {
   palette.setSettings(next);
   bookmarks.setSettings(next);
   overlay.onSettingsChanged(next);
+  weather.setSettings(next);
   home.classList.remove('is-dimmed');
   scheduleDim(next.ui.dimAfterMinutes);
   scheduleIdle(next.ui.idleAfterSeconds);

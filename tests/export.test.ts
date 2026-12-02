@@ -14,7 +14,10 @@ function buildExport(): LanderExport {
       clock: { ...DEFAULT_SETTINGS.clock, seconds: true, volume: 0.5 },
       ui: { language: 'en', dimAfterMinutes: 10, idleAfterSeconds: 30, showFavicons: false },
     },
-    links: DEFAULT_LINKS.slice(0, 2),
+    links: [
+      ...DEFAULT_LINKS.slice(0, 1),
+      { id: 'plain', name: 'Plain', url: 'https://example.com' },
+    ],
     history: [{ query: 'react', count: 3, lastUsed: 42 }],
   };
 }

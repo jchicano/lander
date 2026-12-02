@@ -1,0 +1,245 @@
+.weather-preview {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 40;
+  width: min(760px, calc(100vw - 24px));
+  min-height: 84px;
+  padding: 8px 12px 9px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(17, 17, 19, 0.93);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  color: var(--fg);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 18px));
+  will-change: transform, opacity;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition:
+    transform 240ms var(--ease),
+    opacity 180ms var(--ease),
+    visibility 0s linear 240ms;
+}
+
+.weather-preview.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+  transition:
+    transform 280ms var(--ease),
+    opacity 200ms var(--ease),
+    visibility 0s;
+}
+
+.weather-preview__inner {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.weather-preview__head {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 6px;
+  line-height: 1;
+}
+
+.weather-preview__title {
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.weather-preview__place {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.weather-preview__trends {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+}
+
+.weather-preview__trend {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.weather-preview__trend--warm {
+  color: #e9b072;
+}
+
+.weather-preview__trend--cold {
+  color: #7fb7d9;
+}
+
+.weather-preview__trend--equal {
+  color: var(--muted);
+}
+
+.weather-preview__credit {
+  flex: none;
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 160ms var(--ease);
+}
+
+.weather-preview__credit:hover,
+.weather-preview__credit:focus-visible {
+  color: var(--fg);
+}
+
+.weather-preview__rail {
+  display: grid;
+  grid-template-columns: repeat(var(--weather-count, 6), minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.weather-preview__item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  transition:
+    background-color 160ms var(--ease),
+    border-color 160ms var(--ease);
+}
+
+.weather-preview__item:hover {
+  border-color: #2d2d31;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.weather-preview__time,
+.weather-preview__temp {
+  font-family: var(--font-mono);
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.weather-preview__time {
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+.weather-preview__temp {
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.weather-preview__icon-wrap {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+}
+
+.weather-preview__icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.weather-preview__icon--clear {
+  color: #e9c46a;
+}
+
+.weather-preview__icon--clouds,
+.weather-preview__icon--fog,
+.weather-preview__icon--unknown {
+  color: #aeb5bc;
+}
+
+.weather-preview__icon--rain,
+.weather-preview__icon--drizzle {
+  color: #7fb7d9;
+}
+
+.weather-preview__icon--snow {
+  color: #d8e3ea;
+}
+
+.weather-preview__icon--storm {
+  color: #b49bff;
+}
+
+.weather-preview__status {
+  display: grid;
+  min-height: 42px;
+  margin: 0;
+  place-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.weather-preview__status--error {
+  color: #d98b8b;
+}
+
+@media (max-width: 520px) {
+  .weather-preview {
+    width: calc(100vw - 16px);
+    padding: 8px 8px 9px;
+  }
+
+  .weather-preview__title {
+    display: none;
+  }
+
+  .weather-preview__head {
+    gap: 3px 5px;
+  }
+
+  .weather-preview__trend {
+    font-size: 8.5px;
+  }
+
+  .weather-preview__credit {
+    font-size: 8px;
+  }
+
+  .weather-preview__rail {
+    gap: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-preview,
+  .weather-preview.is-visible {
+    transition: none;
+  }
+}

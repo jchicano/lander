@@ -21,5 +21,9 @@ the implementation is original TypeScript.
   proprietary assets are included in this repository; the clock is an original
   implementation built with HTML, CSS, and TypeScript.
 
+- Open-Meteo — https://open-meteo.com/
+  Weather data under CC BY 4.0. The optional weather preview requests data from
+  the Open-Meteo API; the weather icons are original inline SVG drawings.
+
 The MIT License applies only to the original code in this repository and does
 not grant any rights over the projects listed above.

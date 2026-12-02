@@ -36,11 +36,15 @@ interface PaletteRow {
   siteUrl?: string;
   /** Query recorded in the history when this row is executed. */
   history?: string;
+  /** Substring highlighted in the title (live search suggestions). */
+  match?: string;
 }
 
 interface PaletteSection {
   title: string | null;
   rows: PaletteRow[];
+  /** Suggestions are rendered as the list directly under the input. */
+  area?: 'suggestions';
 }
 
 export interface PaletteOptions {
@@ -60,7 +64,7 @@ function displayUrl(url: string): string {
 }
 
 function iconFor(link: Link): string {
-  return (link.key ?? link.name).slice(0, 1).toUpperCase();
+  return link.key ?? link.name.slice(0, 1).toUpperCase();
 }
 
 function closestOption(target: EventTarget | null): HTMLElement | null {
@@ -89,6 +93,7 @@ export class Palette {
   private readonly root: HTMLDivElement;
   private readonly panel: HTMLDivElement;
   private readonly input: HTMLInputElement;
+  private readonly closeButton: HTMLButtonElement;
   private readonly list: HTMLDivElement;
 
   private rows: PaletteRow[] = [];
@@ -150,10 +155,13 @@ export class Palette {
     this.input.addEventListener('input', this.onInput);
     this.input.addEventListener('keydown', this.onInputKeydown);
 
-    const esc = this.doc.createElement('kbd');
+    const esc = this.doc.createElement('button');
+    esc.type = 'button';
     esc.className = 'palette__esc';
-    esc.setAttribute('aria-hidden', 'true');
+    esc.setAttribute('aria-label', this.t('settings.close'));
     esc.textContent = 'esc';
+    esc.addEventListener('click', () => this.close());
+    this.closeButton = esc;
 
     field.append(prompt, this.input, esc);
 
@@ -169,6 +177,8 @@ export class Palette {
     this.panel.append(field, this.list);
     this.root.appendChild(this.panel);
 
+    this.win?.visualViewport?.addEventListener('resize', this.onViewportChange);
+    this.win?.visualViewport?.addEventListener('scroll', this.onViewportChange);
     this.doc.addEventListener('keydown', this.onGlobalKeydown, true);
   }
 
@@ -206,6 +216,7 @@ export class Palette {
       this.panel.setAttribute('aria-label', this.t('palette.label'));
       this.list.setAttribute('aria-label', this.t('palette.results'));
       this.input.placeholder = this.t('palette.placeholder');
+      this.closeButton.setAttribute('aria-label', this.t('settings.close'));
     }
 
     if (this.isOpen) this.render();
@@ -218,6 +229,8 @@ export class Palette {
   }
 
   destroy(): void {
+    this.win?.visualViewport?.removeEventListener('resize', this.onViewportChange);
+    this.win?.visualViewport?.removeEventListener('scroll', this.onViewportChange);
     this.doc.removeEventListener('keydown', this.onGlobalKeydown, true);
     this.root.removeEventListener('pointerdown', this.onBackdropPointerDown);
     this.panel.removeEventListener('pointerdown', this.onPanelPointerDown);
@@ -237,13 +250,18 @@ export class Palette {
     this.root.remove();
   }
 
-  open(options: { query?: string; index?: boolean } = {}): void {
+  open(options: { query?: string; index?: boolean; focus?: boolean } = {}): void {
     const value = options.index ? '' : (options.query ?? '');
 
     if (this.isOpen) {
       this.setQuery(value);
       return;
     }
+
+    // On touch devices, focusing the search field when the index opens pops
+    // the keyboard over most of the bookmark list. Keep the list visible and
+    // let the user tap the field when they actually want to search.
+    const focus = options.focus ?? !(options.index === true && this.isTouchInput());
 
     const active = this.doc.activeElement;
     this.previousFocus = isHtmlElement(active) && active !== this.doc.body ? active : null;
@@ -253,8 +271,13 @@ export class Palette {
     this.input.value = value;
     this.remoteSuggestions = [];
     this.render();
-    this.input.focus({ preventScroll: true });
-    this.moveCaretToEnd();
+    this.syncViewport();
+
+    if (focus) {
+      this.input.focus({ preventScroll: true });
+      this.moveCaretToEnd();
+    }
+
     this.requestSuggestions(value.trim());
     this.onOpenChange?.(true);
   }
@@ -278,6 +301,29 @@ export class Palette {
     }
     this.onOpenChange?.(false);
   }
+
+  /** True for finger-first devices, where autofocusing shows the keyboard. */
+  private isTouchInput(): boolean {
+    const query = this.win?.matchMedia?.('(pointer: coarse)');
+    return query?.matches === true;
+  }
+
+  /**
+   * Fits the panel inside the visual viewport. On iOS the layout viewport does
+   * not shrink when the keyboard opens, so without this the list stays behind
+   * the keyboard.
+   */
+  private syncViewport(): void {
+    const viewport = this.win?.visualViewport;
+    if (!viewport) return;
+
+    this.root.style.setProperty('--palette-vvh', `${viewport.height}px`);
+    this.root.style.setProperty('--palette-vv-top', `${viewport.offsetTop}px`);
+  }
+
+  private readonly onViewportChange = (): void => {
+    this.syncViewport();
+  };
 
   private setBackgroundInert(inert: boolean): void {
     if (!this.background) return;
@@ -402,6 +448,9 @@ export class Palette {
    */
   private readonly onPanelPointerDown = (event: Event): void => {
     if (event.target === this.input || !this.isOpen) return;
+    // Tapping the panel on a phone should not summon the keyboard. The field
+    // itself still focuses natively, and desktop keeps its mouse behaviour.
+    if (this.isTouchInput()) return;
 
     event.preventDefault();
     this.input.focus({ preventScroll: true });
@@ -465,14 +514,28 @@ export class Palette {
     if (!this.settings.search.suggestions || query.length < 2) return;
 
     const intent = resolveQuery(query, this.context());
-    if (intent.kind !== 'search') return;
+    let search: string | null = null;
+    let prefix = '';
+
+    if (intent.kind === 'search' && intent.query) {
+      search = intent.query;
+    } else if (intent.kind === 'link-search' && intent.link?.key && intent.query) {
+      // Keep the command prefix so selecting a suggestion performs the same
+      // in-site search instead of a plain web search.
+      search = intent.query;
+      prefix = `${intent.link.key}:`;
+    }
+
+    if (search === null) return;
 
     const token = ++this.suggestionToken;
-    void this.suggestions.load(query).then((values) => {
+    void this.suggestions.load(search).then((values) => {
       if (!this.isOpen || token !== this.suggestionToken) return;
       if (this.input.value.trim() !== query) return;
 
-      this.remoteSuggestions = values;
+      this.remoteSuggestions = prefix
+        ? values.map((value) => `${prefix}${value}`)
+        : values;
       this.render();
     });
   }
@@ -559,6 +622,18 @@ export class Palette {
 
     const intent = resolveQuery(raw, this.context());
     const sections: PaletteSection[] = [];
+
+    // Live search suggestions sit first so they form the dropdown directly
+    // below the input, while the bookmark index stays available underneath.
+    const suggestions = this.suggestionRows(trimmed);
+    if (suggestions.length > 0) {
+      sections.push({
+        title: this.t('palette.suggestions'),
+        rows: suggestions,
+        area: 'suggestions',
+      });
+    }
+
     const actions: PaletteRow[] = [];
 
     if (intent.kind === 'link-path' && intent.link && intent.redirect) {
@@ -580,11 +655,6 @@ export class Palette {
     const recent = this.historyRows(trimmed);
     if (recent.length > 0) {
       sections.push({ title: this.t('palette.recent'), rows: recent });
-    }
-
-    const suggestions = this.suggestionRows(trimmed);
-    if (suggestions.length > 0) {
-      sections.push({ title: this.t('palette.suggestions'), rows: suggestions });
     }
 
     const search = this.searchRow(trimmed, intent);
@@ -635,15 +705,19 @@ export class Palette {
       const intent = resolveQuery(value, this.context());
       if (!intent.redirect) continue;
 
+      const link = intent.link;
       rows.push({
         key: normalizeText(intent.redirect),
         kind: 'suggestion',
         title: value,
         subtitle: this.describeIntent(intent),
-        icon: '→',
+        icon: link ? iconFor(link) : '→',
         redirect: intent.redirect,
         newTab: intent.newTab,
+        color: link?.color,
+        siteUrl: link?.url,
         history: intent.kind === 'url' || intent.kind === 'link' ? undefined : value,
+        match: query,
       });
     }
 
@@ -747,7 +821,9 @@ export class Palette {
         seen.add(row.key);
         return true;
       });
-      if (rows.length > 0) result.push({ title: section.title, rows });
+      if (rows.length > 0) {
+        result.push({ title: section.title, rows, area: section.area });
+      }
     }
 
     return result;
@@ -763,6 +839,9 @@ export class Palette {
 
       const group = this.doc.createElement('div');
       group.className = 'palette__group';
+      if (section.area === 'suggestions') {
+        group.classList.add('palette__group--suggestions');
+      }
 
       if (section.title) {
         const title = this.doc.createElement('div');
@@ -788,6 +867,31 @@ export class Palette {
       empty.textContent = this.t('palette.empty');
       this.list.appendChild(empty);
     }
+  }
+
+  /** Splits a suggestion into plain and matched spans without innerHTML. */
+  private appendHighlighted(element: HTMLElement, text: string, query: string): void {
+    const needle = query.trim().toLowerCase();
+    const at = needle ? text.toLowerCase().indexOf(needle) : -1;
+
+    if (at < 0) {
+      element.textContent = text;
+      return;
+    }
+
+    element.textContent = '';
+
+    const before = this.doc.createElement('span');
+    before.textContent = text.slice(0, at);
+
+    const match = this.doc.createElement('span');
+    match.className = 'palette__match';
+    match.textContent = text.slice(at, at + needle.length);
+
+    const after = this.doc.createElement('span');
+    after.textContent = text.slice(at + needle.length);
+
+    element.append(before, match, after);
   }
 
   private createOption(row: PaletteRow, index: number): HTMLElement {
@@ -820,7 +924,8 @@ export class Palette {
 
     const title = this.doc.createElement('span');
     title.className = 'palette__title';
-    title.textContent = row.title;
+    if (row.match) this.appendHighlighted(title, row.title, row.match);
+    else title.textContent = row.title;
     body.appendChild(title);
 
     if (row.subtitle) {

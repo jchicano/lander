@@ -16,6 +16,12 @@ lander fills the window with a large flip clock and the date below. There is no
 visible address bar or menu: typing opens a search palette that understands
 URLs, domains, bookmark shortcuts and history.
 
+The default markers are the named commands from the original
+[tilde](https://github.com/xvvvyz/tilde) repository (Claude, Convex, Discord,
+Cloudflare, GitHub, Proton, QuickBooks, Reddit, Slack, TickTick, Tailscale and
+YouTube), in the same order. Each marker shows its site favicon and reveals the
+shortcut key on hover or keyboard focus.
+
 Below the clock, a curated **Main bookmarks** screen shows only the bookmarks
 marked as featured. Scroll down, use the `↓` cue, or open
 `https://your-domain/#bookmarks` directly. **All bookmarks** in that section
@@ -30,14 +36,24 @@ opens the full searchable index.
 - **Scroll down** or use the **`↓`** cue above the bottom hint to reach the
   curated **Main bookmarks** screen. **All bookmarks** there opens the full
   searchable index.
+- **Scroll down (or up) at the top** to reveal the compact weather preview, if
+  enabled in **Settings → Appearance**. The first gesture shows it; scroll down
+  again to go to bookmarks, or scroll up, press `Esc` or open a panel to hide it.
+  The strip also compares feels-like temperature with yesterday and tomorrow
+  with today. The city is configurable there.
 - **`~`** or **`Ctrl+,`** (**Cmd+,** on macOS) open and close settings.
 - **Click the clock** to toggle seconds. The change is saved in settings.
 - **Idle:** after the configured delay (30 s by default) settings close, the
   page returns to the clock and the bookmarks, hints and controls fade out.
   Move the pointer or press a key to bring them back. Choose another delay or
   disable it in **Settings → Appearance**.
-- **In the palette:** arrows or `Tab` move, `Enter` opens, `Esc` clears the
-  query and then closes. `Ctrl+N` / `Ctrl+P` also move through the list.
+- **In the palette:** typing shows live search suggestions in a list directly
+  below the input, with the matched text highlighted. Arrows or `Tab` move,
+  `Enter` opens, `Esc` clears the query and then closes. `Ctrl+N` / `Ctrl+P`
+  also move through the list.
+- **On touch devices:** the bookmark index opens without focusing the search
+  field, so the keyboard does not cover the list. Tap the field to search, and
+  use the `esc` control (or the backdrop) to close it.
 - **In settings:** `Tab` stays inside the panel, `Esc` closes it and focus
   returns to the element that opened it.
 - **Deep links:** `https://your-domain/?q=react` resolves the query and
@@ -56,20 +72,21 @@ Palette syntax:
 | `g/user/repo`  | Open a path inside that bookmark's host               |
 | `?`            | Bookmark index                                        |
 
-Keys are case-sensitive: `s` is Steam and `S` is Spotify.
+Keys are case-sensitive: `s` is Slack while `S` is a web search.
 
 ## Configuration
 
 Defaults live in `src/config.ts`:
 
 - `DEFAULT_SETTINGS`: clock options, search engine, suggestions, language,
-  dimming, the idle screensaver delay and the bookmark icon style.
-- `DEFAULT_LINKS`: example bookmarks with `id`, `name`, `url`, `key`,
+  dimming, the idle screensaver delay, the bookmark icon style (favicons on by
+  default) and the weather preview (off by default, with a city).
+- `DEFAULT_LINKS`: tilde's named markers with `id`, `name`, `url`, `key`,
   `category`, `search`, `keywords`, the optional `featured` flag and an
   optional `color` (`#rgb`, `#rrggbb` or `#rrggbbaa`).
 - `DEFAULT_LINK_COLORS`: accent color applied to each default bookmark id.
-- `FEATURED_LINK_IDS`: default bookmark ids shown on the home page. The array
-  keeps its order; matching defaults are exported with `featured: true`.
+- `FEATURED_LINK_IDS`: the same tilde markers shown on the home page, in their
+  declaration order.
 - `SEARCH_ENGINES`: available engines (`google` and `duckduckgo`).
 - `STORAGE_KEYS`: localStorage keys.
 
@@ -83,11 +100,12 @@ it to hide it there. The palette still indexes every bookmark.
 
 Data is stored in localStorage under these keys:
 
-| Key                  | Content                    |
-| -------------------- | -------------------------- |
-| `lander.settings.v1` | Clock and search settings  |
-| `lander.links.v1`    | Bookmarks                  |
-| `lander.history.v1`  | Query history              |
+| Key                  | Content                            |
+| -------------------- | ---------------------------------- |
+| `lander.settings.v1` | Clock, search and weather settings |
+| `lander.links.v1`    | Bookmarks                          |
+| `lander.history.v1`  | Query history                      |
+| `lander.weather.v1`  | Cached weather forecast            |
 
 **Bookmarks** lets you import/export bookmarks only; **Data** exports/imports
 everything as JSON, clears history and resets settings, bookmarks or all data.
@@ -96,23 +114,30 @@ bookmark leaves the current data untouched. If localStorage is blocked, the app
 keeps working in memory for the session.
 
 The UI defaults to English. Spanish is available in **Settings → Appearance**.
-That tab controls dimming, the idle screensaver delay and whether bookmark icons
-are letters or each site's favicon (off by default). **Clock zoom** lives in the
-**Clock** tab and scales the clock only; interface text keeps its size.
+That tab controls dimming, the idle screensaver delay, the bookmark icon style
+and the weather preview. Favicons are on by default and show the shortcut key on
+hover; turning the option off always shows the letter. The weather preview is
+off by default; enable it there and set a city (Madrid is the initial value).
+**Clock zoom** lives in the **Clock** tab and scales the clock only; interface
+text keeps its size.
 
 ## Privacy
 
 - No analytics, tracking cookies, backend, external fonts or bundled external
   assets.
-- The only network request is Google Suggest (JSONP), and only after typing at
-  least two characters in the palette. Disable it with
+- Google Suggest (JSONP) powers the live suggestion list and only runs after
+  typing at least two characters in the palette. Disable it with
   `search.suggestions: false` in `DEFAULT_SETTINGS` (`src/config.ts`) or by
   importing a settings JSON; the settings panel does not expose that switch
   yet.
-- **Show site icons** is off by default. When enabled, the browser requests
-  `/favicon.ico` directly from each bookmark's site to replace the letter. No
-  third-party icon service is involved, and a missing or broken icon falls back
-  to the letter.
+- **Show site icons** is on by default. The browser requests `/favicon.ico`
+  directly from each bookmark's site to replace the letter, and reveals the
+  shortcut key on hover. No third-party icon service is involved, and a missing
+  or broken icon falls back to the letter.
+- **Weather** is off by default. When enabled, the city is geocoded and the
+  forecast is requested from [Open-Meteo](https://open-meteo.com/) only after
+  the preview is revealed; the result is cached for 30 minutes. No API key,
+  geolocation permission or third-party weather widget is used.
 - Links added from the panel stay in your browser. They are never sent to a
   server or committed to the repository. If you publish your own copy, do not
   commit personal links: use the panel or the JSON import/export under **Data**.
@@ -178,6 +203,8 @@ The live site is [https://jchicano.github.io/lander/](https://jchicano.github.io
 ## Credits
 
 - Inspired by [tilde](https://github.com/xvvvyz/tilde) by Cade Scroggins.
+- Weather data by [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). The
+  weather icons are original inline SVG drawings.
 - Clock inspired by [Fliqlo](https://fliqlo.com/) by Yuji Adachi. No
   affiliation or original code/assets.
 

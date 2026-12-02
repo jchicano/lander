@@ -42,11 +42,17 @@ export interface UiSettings {
   showFavicons: boolean;
 }
 
+export interface WeatherSettings {
+  enabled: boolean;
+  place: string;
+}
+
 export interface Settings {
   version: 1;
   clock: ClockSettings;
   search: SearchSettings;
   ui: UiSettings;
+  weather: WeatherSettings;
 }
 
 export interface HistoryEntry {
