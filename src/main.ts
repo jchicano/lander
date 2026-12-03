@@ -70,7 +70,6 @@ app.appendChild(home);
 const weather = new WeatherPreview({ settings: settingsStore.get() });
 home.appendChild(weather.element);
 
-let scrollIntent: 'up' | 'down' | null = null;
 let touchStartY: number | null = null;
 
 function modalsOpen(): boolean {
@@ -85,7 +84,6 @@ function atTop(): boolean {
 }
 
 function suppressWeather(): void {
-  scrollIntent = null;
   weather.hide();
 }
 
@@ -167,6 +165,19 @@ scrollCue.addEventListener('click', pageToBookmarks);
 screen.append(scrollCue, hint);
 
 let wheelLockUntil = 0;
+let weatherToggleArmed = true;
+let weatherGestureTimer: ReturnType<typeof setTimeout> | undefined;
+let lastScrollY = window.scrollY;
+
+/** Keeps one physical scroll gesture from toggling the strip more than once. */
+function holdWeatherToggle(): void {
+  weatherToggleArmed = false;
+  if (weatherGestureTimer !== undefined) clearTimeout(weatherGestureTimer);
+  weatherGestureTimer = setTimeout(() => {
+    weatherToggleArmed = true;
+    weatherGestureTimer = undefined;
+  }, 300);
+}
 window.addEventListener(
   'wheel',
   (event) => {
@@ -214,8 +225,8 @@ window.addEventListener(
   { passive: false },
 );
 
-// Weather preview: a hidden strip revealed by the first scroll gesture at the
-// clock. The next gesture down goes to the bookmarks; scrolling up hides it.
+// Weather preview: a hidden strip revealed by an upward gesture at the top.
+// A second upward gesture hides it again.
 window.addEventListener(
   'wheel',
   (event) => {
@@ -224,37 +235,18 @@ window.addEventListener(
     const delta = event.deltaY;
     if (delta === 0) return;
 
-    scrollIntent = delta < 0 ? 'up' : 'down';
+    const armed = weatherToggleArmed;
+    holdWeatherToggle();
 
-    if (!atTop()) {
-      if (delta > 0) weather.hide();
-      return;
+    if (delta < 0) {
+      if (!atTop() || !armed) return;
+      if (weather.isVisible()) weather.hide();
+      else weather.show();
+    } else {
+      weather.hide();
     }
-
-    if (!weather.isEnabled()) return;
-
-    // Ignore the momentum of the gesture that just revealed or hid the strip.
-    if (performance.now() < wheelLockUntil) return;
-
-    if (weather.isVisible()) {
-      if (delta < 0) {
-        weather.hide();
-        wheelLockUntil = performance.now() + 800;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      } else {
-        // Let the regular handler move to the bookmarks screen.
-        weather.hide();
-      }
-      return;
-    }
-
-    weather.show();
-    wheelLockUntil = performance.now() + 800;
-    event.preventDefault();
-    event.stopImmediatePropagation();
   },
-  { passive: false, capture: true },
+  { passive: true },
 );
 
 window.addEventListener(
@@ -276,40 +268,42 @@ window.addEventListener(
     if (Math.abs(delta) < 24) return;
 
     touchStartY = null;
-    scrollIntent = delta > 0 ? 'up' : 'down';
+    const armed = weatherToggleArmed;
+    holdWeatherToggle();
 
-    if (!atTop()) {
-      if (delta < 0) weather.hide();
-      return;
-    }
-
-    if (!weather.isEnabled()) return;
-
-    if (weather.isVisible()) {
+    if (delta > 0) {
+      if (!atTop() || !armed) return;
+      if (weather.isVisible()) weather.hide();
+      else weather.show();
+    } else {
       weather.hide();
-      // Finger up lets the regular scroll continue to the bookmarks screen.
-      if (delta > 0) event.preventDefault();
-      return;
     }
-
-    weather.show();
-    event.preventDefault();
   },
-  { passive: false },
+  { passive: true },
 );
 
 window.addEventListener(
   'scroll',
   () => {
     if (modalsOpen()) return;
-    if (atTop()) {
-      if (scrollIntent === 'up' && weather.isEnabled() && !weather.isVisible()) {
-        weather.show();
-        wheelLockUntil = performance.now() + 800;
-      }
-    } else {
+
+    const y = window.scrollY;
+    if (y > 2) {
+      lastScrollY = y;
       weather.hide();
+      return;
     }
+
+    // Just arrived at the clock from below: the next upward wheel/touch is a
+    // new deliberate gesture, so let it toggle the strip even during the snap.
+    if (lastScrollY > 2) {
+      weatherToggleArmed = true;
+      if (weatherGestureTimer !== undefined) {
+        clearTimeout(weatherGestureTimer);
+        weatherGestureTimer = undefined;
+      }
+    }
+    lastScrollY = y;
   },
   { passive: true },
 );
@@ -453,8 +447,10 @@ document.addEventListener('keydown', (event) => {
   }
 
   if ((event.key === 'ArrowUp' || event.key === 'PageUp') && atTop()) {
-    scrollIntent = 'up';
-    weather.show();
+    if (!event.repeat) {
+      if (weather.isVisible()) weather.hide();
+      else weather.show();
+    }
   }
 });
 

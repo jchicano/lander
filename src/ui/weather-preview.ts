@@ -192,10 +192,6 @@ export class WeatherPreview {
     this.render();
   }
 
-  isEnabled(): boolean {
-    return this.settings.weather.enabled;
-  }
-
   isVisible(): boolean {
     return this.visible;
   }

@@ -36,11 +36,10 @@ opens the full searchable index.
 - **Scroll down** or use the **`↓`** cue above the bottom hint to reach the
   curated **Main bookmarks** screen. **All bookmarks** there opens the full
   searchable index.
-- **Scroll down (or up) at the top** to reveal the compact weather preview, if
-  enabled in **Settings → Appearance**. The first gesture shows it; scroll down
-  again to go to bookmarks, or scroll up, press `Esc` or open a panel to hide it.
-  The strip also compares feels-like temperature with yesterday and tomorrow
-  with today. The city is configurable there.
+- **Scroll up at the top** to reveal the compact weather preview, if enabled in
+  **Settings → Appearance**. Scroll up again, scroll down, press `Esc` or open
+  a panel to hide it. The strip also compares feels-like temperature with
+  yesterday and tomorrow with today. The city is configurable there.
 - **`~`** or **`Ctrl+,`** (**Cmd+,** on macOS) open and close settings.
 - **Click the clock** to toggle seconds. The change is saved in settings.
 - **Idle:** after the configured delay (30 s by default) settings close, the
