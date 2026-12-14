@@ -1,5 +1,5 @@
 import type { LanderExport, Link, Settings } from '../types.ts';
-import { DEFAULT_SETTINGS } from '../config.ts';
+import { DEFAULT_SETTINGS, SEARCH_ENGINES } from '../config.ts';
 import {
   createTranslator,
   type MessageKey,
@@ -19,7 +19,7 @@ import { BookmarksEditor } from './bookmarks-editor.ts';
 import { isHtmlElement } from './dom.ts';
 import { handleFocusTrap, restoreFocus } from './focus.ts';
 
-export type SettingsTab = 'clock' | 'appearance' | 'bookmarks' | 'data';
+export type SettingsTab = 'clock' | 'search' | 'appearance' | 'bookmarks' | 'data';
 
 export interface SettingsOverlayOptions {
   document?: Document;
@@ -32,10 +32,11 @@ export interface SettingsOverlayOptions {
   fallbackFocus?: HTMLElement | null;
 }
 
-const TAB_IDS: readonly SettingsTab[] = ['clock', 'appearance', 'bookmarks', 'data'];
+const TAB_IDS: readonly SettingsTab[] = ['clock', 'search', 'appearance', 'bookmarks', 'data'];
 
 const TAB_LABELS: Record<SettingsTab, MessageKey> = {
   clock: 'settings.tab.clock',
+  search: 'settings.tab.search',
   appearance: 'settings.tab.appearance',
   bookmarks: 'settings.tab.bookmarks',
   data: 'settings.tab.data',
@@ -332,6 +333,9 @@ export class SettingsOverlay {
     const clockPanel = this.panels.get('clock');
     if (clockPanel) this.renderClockPanel(clockPanel);
 
+    const searchPanel = this.panels.get('search');
+    if (searchPanel) this.renderSearchPanel(searchPanel);
+
     const appearancePanel = this.panels.get('appearance');
     if (appearancePanel) this.renderAppearancePanel(appearancePanel);
 
@@ -481,6 +485,13 @@ export class SettingsOverlay {
     }));
   }
 
+  private updateSearch(patch: Partial<Settings['search']>): void {
+    this.settingsStore.update((settings) => ({
+      ...settings,
+      search: { ...settings.search, ...patch },
+    }));
+  }
+
   private updateUi(patch: Partial<Settings['ui']>): void {
     this.settingsStore.update((settings) => ({
       ...settings,
@@ -610,6 +621,70 @@ export class SettingsOverlay {
     scaleHint.className = 'settings__hint';
     scaleHint.textContent = this.t('clock.scaleHint');
     panel.appendChild(scaleHint);
+  }
+
+  private renderSearchPanel(panel: HTMLElement): void {
+    const search = this.currentSettings.search;
+
+    const engines = Object.entries(SEARCH_ENGINES).map(([value, engine]) => ({
+      value,
+      label: engine.name,
+    }));
+
+    panel.appendChild(
+      this.selectField(
+        'search.engine',
+        engines,
+        search.engine,
+        (value) =>
+          this.updateSearch({
+            engine: value === 'duckduckgo' ? 'duckduckgo' : 'google',
+          }),
+        (settings) => settings.search.engine,
+      ),
+    );
+
+    panel.appendChild(
+      this.switchField(
+        'search.suggestions',
+        search.suggestions,
+        (checked) => this.updateSearch({ suggestions: checked }),
+        (settings) => settings.search.suggestions,
+      ),
+    );
+
+    const suggestionsHint = this.doc.createElement('p');
+    suggestionsHint.className = 'settings__hint';
+    suggestionsHint.textContent = this.t('search.suggestions.hint');
+    panel.appendChild(suggestionsHint);
+
+    const behaviour = this.doc.createElement('div');
+    behaviour.className = 'settings__group';
+
+    behaviour.appendChild(
+      this.switchField(
+        'search.newTab',
+        search.newTab,
+        (checked) => this.updateSearch({ newTab: checked }),
+        (settings) => settings.search.newTab,
+      ),
+    );
+
+    behaviour.appendChild(
+      this.switchField(
+        'search.instantRedirect',
+        search.instantRedirect,
+        (checked) => this.updateSearch({ instantRedirect: checked }),
+        (settings) => settings.search.instantRedirect,
+      ),
+    );
+
+    const redirectHint = this.doc.createElement('p');
+    redirectHint.className = 'settings__hint';
+    redirectHint.textContent = this.t('search.instantRedirect.hint');
+    behaviour.appendChild(redirectHint);
+
+    panel.appendChild(behaviour);
   }
 
   private renderAppearancePanel(panel: HTMLElement): void {

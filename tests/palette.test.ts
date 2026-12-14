@@ -36,6 +36,7 @@ import {
   defaultSuggestionsFor,
   mergeSuggestions,
   normalizeSuggestions,
+  SUGGESTION_CALLBACK,
 } from '../src/palette/suggestions.ts';
 
 function context(overrides: Partial<SearchSettings> = {}): ResolverContext {
@@ -474,14 +475,15 @@ test('history keeps working in memory when storage throws', () => {
 
 // --- Suggestions ------------------------------------------------------------
 
-test('suggestion URL targets Google Suggest with JSONP parameters', () => {
-  const url = new URL(buildSuggestionsUrl('react & hooks', 'cb'));
+test('suggestion URL uses the fixed DuckDuckGo JSONP callback', () => {
+  const url = new URL(buildSuggestionsUrl('react & hooks'));
 
-  assert.equal(url.origin, 'https://suggestqueries.google.com');
-  assert.equal(url.pathname, '/complete/search');
+  assert.equal(url.origin, 'https://duckduckgo.com');
+  assert.equal(url.pathname, '/ac/');
   assert.equal(url.searchParams.get('q'), 'react & hooks');
-  assert.equal(url.searchParams.get('client'), 'firefox');
-  assert.equal(url.searchParams.get('callback'), 'cb');
+  assert.equal(url.searchParams.get('callback'), SUGGESTION_CALLBACK);
+  assert.equal(url.searchParams.get('callback'), 'autocompleteCallback');
+  assert.equal(url.searchParams.get('type'), 'list');
 });
 
 test('normalizeSuggestions reads both payload shapes, dedupes and caps', () => {

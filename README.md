@@ -118,17 +118,19 @@ and the weather preview. Favicons are on by default and show the shortcut key on
 hover; turning the option off always shows the letter. The weather preview is
 off by default; enable it there and set a city (Madrid is the initial value).
 **Clock zoom** lives in the **Clock** tab and scales the clock only; interface
-text keeps its size.
+text keeps its size. The **Search** tab chooses the search engine and controls
+live suggestions, opening results in a new tab and instant shortcut redirects.
 
 ## Privacy
 
 - No analytics, tracking cookies, backend, external fonts or bundled external
   assets.
-- Google Suggest (JSONP) powers the live suggestion list and only runs after
-  typing at least two characters in the palette. Disable it with
-  `search.suggestions: false` in `DEFAULT_SETTINGS` (`src/config.ts`) or by
-  importing a settings JSON; the settings panel does not expose that switch
-  yet.
+- DuckDuckGo autocomplete (JSONP) powers the live suggestion list and only runs
+  after typing at least two characters in the palette. Turn it off in
+  **Settings → Search**, with `search.suggestions: false` in `DEFAULT_SETTINGS`
+  (`src/config.ts`) or by importing a settings JSON. Content blockers, DNS
+  filters and strict privacy modes can block `duckduckgo.com/ac/`; in that case
+  the palette works normally but shows no remote suggestions.
 - **Show site icons** is on by default. The browser requests `/favicon.ico`
   directly from each bookmark's site to replace the letter, and reveals the
   shortcut key on hover. No third-party icon service is involved, and a missing

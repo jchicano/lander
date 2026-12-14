@@ -13,21 +13,27 @@ export interface SuggestionLoaderOptions {
   host?: Record<string, unknown>;
 }
 
-let callbackId = 0;
+/**
+ * DuckDuckGo only wraps the response as JSONP when the callback is named
+ * exactly `autocompleteCallback`; any other name returns bare JSON. `type=list`
+ * makes it echo the query as the first array item so concurrent responses can
+ * be matched to the request that sent them.
+ */
+export const SUGGESTION_CALLBACK = 'autocompleteCallback';
 
 /**
- * Google Suggest JSONP endpoint. It is the only network request allowed and
- * can be disabled from the settings. DuckDuckGo's autocomplete endpoint used
- * to speak JSONP but now returns bare JSON without CORS, so it cannot be read
- * from the browser.
+ * DuckDuckGo autocomplete JSONP endpoint. It is the only network request
+ * allowed and can be disabled from the settings. Unlike Google Suggest it is
+ * not treated as a tracker by Firefox's default protection, so suggestions
+ * keep working there.
  */
-export function buildSuggestionsUrl(query: string, callback: string): string {
+export function buildSuggestionsUrl(query: string): string {
   const params = new URLSearchParams({
-    client: 'firefox',
+    callback: SUGGESTION_CALLBACK,
     q: query,
-    callback,
+    type: 'list',
   });
-  return `https://suggestqueries.google.com/complete/search?${params.toString()}`;
+  return `https://duckduckgo.com/ac/?${params.toString()}`;
 }
 
 function readSuggestion(item: unknown): string | null {
@@ -41,7 +47,7 @@ function readSuggestion(item: unknown): string | null {
 
 function extractList(payload: unknown): unknown[] {
   if (Array.isArray(payload)) {
-    // Google Suggest JSONP: [query, [suggestions], ...].
+    // DuckDuckGo: [{ phrase }, ...]. Keep accepting the old Google shape too.
     if (payload.length >= 2 && Array.isArray(payload[1])) return payload[1];
     return payload;
   }
@@ -100,8 +106,26 @@ export function createSuggestionLoader(options: SuggestionLoaderOptions): Sugges
         : document
       : options.document;
   const host = options.host ?? (globalThis as unknown as Record<string, unknown>);
-  const timeoutMs = Math.max(1, options.timeoutMs ?? 1200);
+  // DuckDuckGo autocomplete is usually fast, but mobile networks, cold DNS and
+  // privacy proxies can take longer. The promise is cancelled on the next
+  // keystroke, so a generous timeout only keeps slow responses from being lost.
+  const timeoutMs = Math.max(1, options.timeoutMs ?? 8000);
   const limit = Math.max(1, Math.floor(options.limit));
+
+  // One shared callback: DDG only wraps JSONP with this exact name. The
+  // `type=list` response starts with the query, so each response is routed to
+  // the request that asked for it even if it arrives out of order.
+  const pending = new Map<string, (values: string[]) => void>();
+
+  const onPayload = (payload: unknown): void => {
+    const echoed = Array.isArray(payload) && typeof payload[0] === 'string' ? payload[0] : '';
+    const finish = pending.get(echoed);
+    if (!finish) return;
+
+    finish(normalizeSuggestions(payload, limit));
+  };
+
+  host[SUGGESTION_CALLBACK] = onPayload;
 
   let active: { cancel(): void } | null = null;
 
@@ -112,8 +136,6 @@ export function createSuggestionLoader(options: SuggestionLoaderOptions): Sugges
     const value = query.trim();
     if (!options.enabled || !doc || !value) return Promise.resolve([]);
 
-    const callback = `__lander_suggestions_${++callbackId}`;
-
     return new Promise<string[]>((resolve) => {
       const script = doc.createElement('script');
       let settled = false;
@@ -122,19 +144,27 @@ export function createSuggestionLoader(options: SuggestionLoaderOptions): Sugges
       const finish = (values: string[]): void => {
         if (settled) return;
         settled = true;
-        if (timer !== undefined) clearTimeout(timer);
+        if (timer !== undefined) {
+          clearTimeout(timer);
+          timer = undefined;
+        }
+        pending.delete(value);
         script.remove();
-        delete host[callback];
         if (active === controller) active = null;
         resolve(values);
       };
 
       const controller = { cancel: () => finish([]) };
 
-      host[callback] = (payload: unknown) => finish(normalizeSuggestions(payload, limit));
-      script.src = buildSuggestionsUrl(value, callback);
+      pending.set(value, finish);
+      script.src = buildSuggestionsUrl(value);
       script.async = true;
       script.onerror = () => finish([]);
+      script.onload = () => {
+        // The callback normally runs before onload. This handles a malformed
+        // or empty response that never invoked it.
+        if (!settled) finish([]);
+      };
       timer = setTimeout(() => finish([]), timeoutMs);
       active = controller;
       (doc.head ?? doc.documentElement).appendChild(script);
@@ -146,6 +176,8 @@ export function createSuggestionLoader(options: SuggestionLoaderOptions): Sugges
     dispose() {
       active?.cancel();
       active = null;
+      for (const finish of [...pending.values()]) finish([]);
+      pending.clear();
     },
   };
 }
