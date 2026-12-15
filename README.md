@@ -49,7 +49,9 @@ opens the full searchable index.
 - **In the palette:** typing shows live search suggestions in a list directly
   below the input, with the matched text highlighted. Arrows or `Tab` move,
   `Enter` opens, `Esc` clears the query and then closes. `Ctrl+N` / `Ctrl+P`
-  also move through the list.
+  also move through the list. `Ctrl+Enter` / `Cmd+Enter` or `Ctrl+click` /
+  `Cmd+click` opens the selected result in a new tab regardless of the
+  "Open in a new tab" setting.
 - **On touch devices:** the bookmark index opens without focusing the search
   field, so the keyboard does not cover the list. Tap the field to search, and
   use the `esc` control (or the backdrop) to close it.

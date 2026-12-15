@@ -1,6 +1,6 @@
 import { DEFAULT_SUGGESTIONS, SEARCH_ENGINES } from '../config.ts';
 import type { Link, Settings } from '../types.ts';
-import { createTranslator, type Translator } from '../settings/i18n.ts';
+import { createTranslator, type MessageKey, type Translator } from '../settings/i18n.ts';
 import { isElement, isHtmlElement } from '../ui/dom.ts';
 import { createFavicon } from '../ui/favicon.ts';
 import { createHistory, HISTORY_LIMIT, type QueryHistory } from './history.ts';
@@ -95,6 +95,7 @@ export class Palette {
   private readonly input: HTMLInputElement;
   private readonly closeButton: HTMLButtonElement;
   private readonly list: HTMLDivElement;
+  private readonly footerLabels: Array<{ element: HTMLSpanElement; key: MessageKey }> = [];
 
   private rows: PaletteRow[] = [];
   private selected = -1;
@@ -144,6 +145,7 @@ export class Palette {
     this.input.type = 'text';
     this.input.className = 'palette__input';
     this.input.placeholder = this.t('palette.placeholder');
+    this.input.setAttribute('aria-label', this.t('palette.input'));
     this.input.autocomplete = 'off';
     this.input.spellcheck = false;
     this.input.setAttribute('role', 'combobox');
@@ -174,7 +176,33 @@ export class Palette {
     this.list.addEventListener('mousedown', this.onListMouseDown);
     this.list.addEventListener('click', this.onListClick);
 
-    this.panel.append(field, this.list);
+    const footer = this.doc.createElement('div');
+    footer.className = 'palette__footer';
+    footer.setAttribute('aria-hidden', 'true');
+
+    const hints: ReadonlyArray<{ keys: string; label: MessageKey }> = [
+      { keys: '↑↓', label: 'palette.hint.navigate' },
+      { keys: '↵', label: 'palette.hint.open' },
+      { keys: 'Ctrl/⌘ ↵', label: 'palette.hint.newTab' },
+    ];
+
+    for (const hint of hints) {
+      const item = this.doc.createElement('span');
+      item.className = 'palette__hint';
+
+      const kbd = this.doc.createElement('kbd');
+      kbd.className = 'palette__kbd';
+      kbd.textContent = hint.keys;
+
+      const label = this.doc.createElement('span');
+      label.textContent = this.t(hint.label);
+      this.footerLabels.push({ element: label, key: hint.label });
+
+      item.append(kbd, label);
+      footer.appendChild(item);
+    }
+
+    this.panel.append(field, this.list, footer);
     this.root.appendChild(this.panel);
 
     this.win?.visualViewport?.addEventListener('resize', this.onViewportChange);
@@ -216,7 +244,11 @@ export class Palette {
       this.panel.setAttribute('aria-label', this.t('palette.label'));
       this.list.setAttribute('aria-label', this.t('palette.results'));
       this.input.placeholder = this.t('palette.placeholder');
+      this.input.setAttribute('aria-label', this.t('palette.input'));
       this.closeButton.setAttribute('aria-label', this.t('settings.close'));
+      for (const label of this.footerLabels) {
+        label.element.textContent = this.t(label.key);
+      }
     }
 
     if (this.isOpen) this.render();
@@ -425,7 +457,7 @@ export class Palette {
         break;
       case 'Enter':
         event.preventDefault();
-        this.executeSelected();
+        this.executeSelected(event.ctrlKey || event.metaKey);
         break;
       case 'Escape':
         event.preventDefault();
@@ -476,7 +508,7 @@ export class Palette {
     if (!Number.isInteger(index)) return;
 
     this.select(index, false);
-    this.execute(index);
+    this.execute(index, event.ctrlKey || event.metaKey);
   };
 
   private handleEscape(): void {
@@ -540,34 +572,34 @@ export class Palette {
     });
   }
 
-  private executeSelected(): void {
+  private executeSelected(forceNewTab = false): void {
     const row = this.rows[this.selected];
     if (row) {
-      this.executeRow(row);
+      this.executeRow(row, forceNewTab);
       return;
     }
 
-    this.commit(resolveQuery(this.input.value, this.context()));
+    this.commit(resolveQuery(this.input.value, this.context()), forceNewTab);
   }
 
-  private execute(index: number): void {
+  private execute(index: number, forceNewTab = false): void {
     const row = this.rows[index];
-    if (row) this.executeRow(row);
+    if (row) this.executeRow(row, forceNewTab);
   }
 
-  private executeRow(row: PaletteRow): void {
+  private executeRow(row: PaletteRow, forceNewTab = false): void {
     if (row.history) this.history.add(row.history);
-    this.navigate(row.redirect, row.newTab);
+    this.navigate(row.redirect, forceNewTab || row.newTab);
   }
 
-  private commit(intent: QueryIntent): void {
+  private commit(intent: QueryIntent, forceNewTab = false): void {
     if (!intent.redirect) return;
 
     if (intent.kind === 'search' || intent.kind === 'link-search' || intent.kind === 'link-path') {
       if (intent.raw) this.history.add(intent.raw);
     }
 
-    this.navigate(intent.redirect, intent.newTab);
+    this.navigate(intent.redirect, forceNewTab || intent.newTab);
   }
 
   private navigate(url: string, newTab: boolean): void {
