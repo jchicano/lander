@@ -45,6 +45,7 @@ const ES = {
   'clock.scaleHint': 'Escala todo el reloj, incluida la fecha.',
   'search.engine': 'Motor de búsqueda',
   'search.suggestions': 'Sugerencias al escribir',
+  'search.suggestionsLimit': 'Sugerencias visibles',
   'search.suggestions.hint':
     'Pide sugerencias a DuckDuckGo mientras escribes al menos dos letras. Si un bloqueador, un filtro DNS o el modo de privacidad del navegador bloquea duckduckgo.com, no aparecerá ninguna.',
   'search.newTab': 'Abrir en pestaña nueva',
@@ -198,6 +199,7 @@ const EN: Record<MessageKey, string> = {
   'clock.scaleHint': 'Scales the whole clock, including the date.',
   'search.engine': 'Search engine',
   'search.suggestions': 'Search suggestions',
+  'search.suggestionsLimit': 'Visible suggestions',
   'search.suggestions.hint':
     'Asks DuckDuckGo for suggestions while you type at least two letters. If an ad blocker, DNS filter or the browser privacy mode blocks duckduckgo.com, none will appear.',
   'search.newTab': 'Open in a new tab',

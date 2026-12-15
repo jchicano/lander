@@ -653,6 +653,21 @@ export class SettingsOverlay {
       ),
     );
 
+    const suggestionCounts = Array.from({ length: 8 }, (_, index) => {
+      const value = String(index + 1);
+      return { value, label: value };
+    });
+
+    panel.appendChild(
+      this.selectField(
+        'search.suggestionsLimit',
+        suggestionCounts,
+        String(search.suggestionsLimit),
+        (value) => this.updateSearch({ suggestionsLimit: Number(value) }),
+        (settings) => String(settings.search.suggestionsLimit),
+      ),
+    );
+
     const suggestionsHint = this.doc.createElement('p');
     suggestionsHint.className = 'settings__hint';
     suggestionsHint.textContent = this.t('search.suggestions.hint');

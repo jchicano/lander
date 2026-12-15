@@ -121,7 +121,8 @@ hover; turning the option off always shows the letter. The weather preview is
 off by default; enable it there and set a city (Madrid is the initial value).
 **Clock zoom** lives in the **Clock** tab and scales the clock only; interface
 text keeps its size. The **Search** tab chooses the search engine and controls
-live suggestions, opening results in a new tab and instant shortcut redirects.
+live suggestions (including how many are shown), opening results in a new tab
+and instant shortcut redirects.
 
 ## Privacy
 
