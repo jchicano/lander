@@ -45,7 +45,14 @@ export class HomeBookmarks {
   }
 
   setSettings(settings: Settings): void {
+    const needsRender =
+      settings.ui.language !== this.settings.ui.language ||
+      settings.ui.showFavicons !== this.settings.ui.showFavicons ||
+      settings.search.newTab !== this.settings.search.newTab;
+
     this.settings = settings;
+    if (!needsRender) return;
+
     this.t = createTranslator(settings.ui.language);
     this.render();
   }
