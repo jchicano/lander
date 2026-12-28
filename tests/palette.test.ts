@@ -38,6 +38,7 @@ import {
   normalizeSuggestions,
   SUGGESTION_CALLBACK,
 } from '../src/palette/suggestions.ts';
+import { Palette } from '../src/palette/palette.ts';
 
 function context(overrides: Partial<SearchSettings> = {}): ResolverContext {
   return {
@@ -517,6 +518,219 @@ test('defaultSuggestionsFor uses the first character as the shortcut', () => {
   ]);
   assert.deepEqual(defaultSuggestionsFor('S', DEFAULT_SUGGESTIONS), []);
   assert.deepEqual(defaultSuggestionsFor('', DEFAULT_SUGGESTIONS), []);
+});
+
+// --- Palette ----------------------------------------------------------------
+
+class FakeElement {
+  tagName: string;
+  children: FakeElement[] = [];
+  attributes = new Map<string, string>();
+  dataset: Record<string, string> = {};
+  parent: FakeElement | null = null;
+  className = '';
+  id = '';
+  hidden = false;
+  value = '';
+  type = '';
+  placeholder = '';
+  autocomplete = '';
+  spellcheck = true;
+  scrollTop = 0;
+  style = { setProperty: (): void => undefined };
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  src = '';
+  async = false;
+  private text = '';
+  private listeners = new Map<string, Array<(event: never) => void>>();
+
+  constructor(tagName: string) {
+    this.tagName = tagName;
+  }
+
+  get textContent(): string {
+    return this.text;
+  }
+
+  set textContent(value: string) {
+    this.text = value;
+    this.children = [];
+  }
+
+  readonly classList = {
+    add: (): void => undefined,
+    remove: (): void => undefined,
+    toggle: (): void => undefined,
+    contains: (): boolean => false,
+  };
+
+  append(...nodes: FakeElement[]): void {
+    for (const node of nodes) this.appendChild(node);
+  }
+
+  appendChild(node: FakeElement): FakeElement {
+    node.parent = this;
+    this.children.push(node);
+    if (node.tagName === 'script') {
+      queueMicrotask(() => node.onload?.());
+    }
+    return node;
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value);
+  }
+
+  removeAttribute(name: string): void {
+    this.attributes.delete(name);
+  }
+
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name);
+  }
+
+  addEventListener(type: string, listener: (event: never) => void): void {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
+  }
+
+  removeEventListener(): void {
+    // Not needed for the assertions below.
+  }
+
+  emit(type: string, event: Record<string, unknown>): void {
+    for (const listener of this.listeners.get(type) ?? []) listener(event as never);
+  }
+
+  focus(): void {
+    // Focus is irrelevant for the assertions below.
+  }
+
+  blur(): void {
+    // Focus is irrelevant for the assertions below.
+  }
+
+  setSelectionRange(): void {
+    // Caret placement is irrelevant for the assertions below.
+  }
+
+  scrollIntoView(): void {
+    // Scrolling is irrelevant for the assertions below.
+  }
+
+  remove(): void {
+    if (!this.parent) return;
+    this.parent.children = this.parent.children.filter((child) => child !== this);
+    this.parent = null;
+  }
+
+  querySelectorAll(selector: string): FakeElement[] {
+    const match = /^\[data-([\w-]+)\]$/.exec(selector);
+    if (!match) return [];
+
+    const attribute = match[1] ?? '';
+    const key = attribute.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+    const found: FakeElement[] = [];
+    const visit = (element: FakeElement): void => {
+      for (const child of element.children) {
+        if (child.dataset[key] !== undefined) found.push(child);
+        visit(child);
+      }
+    };
+    visit(this);
+    return found;
+  }
+}
+
+class FakeDocument {
+  readonly body = new FakeElement('body');
+  readonly head = new FakeElement('head');
+  activeElement: FakeElement | null = null;
+
+  createElement(tagName: string): FakeElement {
+    return new FakeElement(tagName);
+  }
+
+  addEventListener(): void {
+    // Global shortcuts are not exercised here.
+  }
+
+  removeEventListener(): void {
+    // Global shortcuts are not exercised here.
+  }
+}
+
+function textOf(element: FakeElement): string {
+  return [element.textContent, ...element.children.map(textOf)].filter(Boolean).join(' ');
+}
+
+function findById(element: FakeElement, id: string): FakeElement | null {
+  if (element.id === id) return element;
+  for (const child of element.children) {
+    const found = findById(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function openPalette(doc: FakeDocument, query: string) {
+  const assigned: string[] = [];
+  const win = {
+    location: { assign: (url: string) => assigned.push(url) },
+    open: (): void => undefined,
+    matchMedia: () => ({ matches: false }),
+  };
+  const palette = new Palette({
+    links: DEFAULT_LINKS,
+    settings: DEFAULT_SETTINGS,
+    document: doc as unknown as Document,
+    window: win as unknown as Window,
+  });
+  palette.mount(doc.body as unknown as HTMLElement);
+  palette.open({ query });
+  const list = findById(doc.body, 'palette-list');
+  assert.ok(list, 'palette list should be mounted');
+  const input = list.parent?.children
+    .flatMap(function collect(element): FakeElement[] {
+      return [element, ...element.children.flatMap(collect)];
+    })
+    .find((element) => element.className === 'palette__input');
+  assert.ok(input, 'palette input should be mounted');
+  return { palette, list, input, assigned };
+}
+
+test('palette prioritizes an exact bookmark shortcut over suggestions', () => {
+  const doc = new FakeDocument();
+  const { list, input, assigned } = openPalette(doc, 'g');
+  const options = list.querySelectorAll('[data-row-index]');
+  assert.ok(options.length > 0, 'palette should render options');
+  const selected = options.find((option) => option.attributes.get('aria-selected') === 'true');
+  assert.ok(selected, 'first option should be selected');
+  assert.match(textOf(selected), /GitHub/);
+  assert.doesNotMatch(textOf(selected), /gist\.github\.com/);
+
+  input.emit('keydown', {
+    key: 'Enter',
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    isComposing: false,
+    preventDefault: () => undefined,
+  });
+  assert.deepEqual(assigned, ['https://github.com']);
+});
+
+test('palette keeps suggestions for path shortcuts and normal searches', async () => {
+  const pathDoc = new FakeDocument();
+  const { list: pathList } = openPalette(pathDoc, 'g/');
+  assert.match(textOf(pathList), /trending/);
+
+  const searchDoc = new FakeDocument();
+  const { list: searchList } = openPalette(searchDoc, 'gi');
+  assert.match(textOf(searchList), /gist\.github\.com/);
+  await new Promise((resolve) => setTimeout(resolve, 0));
 });
 
 // --- i18n -------------------------------------------------------------------

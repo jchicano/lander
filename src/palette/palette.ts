@@ -655,9 +655,13 @@ export class Palette {
     const intent = resolveQuery(raw, this.context());
     const sections: PaletteSection[] = [];
 
+    // An exact bookmark shortcut (e.g. `g`) must keep the bookmark itself as
+    // the first, selected row so Enter opens it instead of a suggestion.
+    const exactShortcut = this.links.some((link) => link.key === trimmed);
+
     // Live search suggestions sit first so they form the dropdown directly
     // below the input, while the bookmark index stays available underneath.
-    const suggestions = this.suggestionRows(trimmed);
+    const suggestions = exactShortcut ? [] : this.suggestionRows(trimmed);
     if (suggestions.length > 0) {
       sections.push({
         title: this.t('palette.suggestions'),
