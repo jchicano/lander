@@ -310,8 +310,9 @@ export class Palette {
       this.moveCaretToEnd();
     }
 
-    this.requestSuggestions(value.trim());
     this.onOpenChange?.(true);
+    if (this.maybeInstantRedirect(value.trim())) return;
+    this.requestSuggestions(value.trim());
   }
 
   close(): void {
@@ -380,6 +381,7 @@ export class Palette {
     this.render();
     this.input.focus({ preventScroll: true });
     this.moveCaretToEnd();
+    if (this.maybeInstantRedirect(value.trim())) return;
     this.requestSuggestions(value.trim());
   }
 

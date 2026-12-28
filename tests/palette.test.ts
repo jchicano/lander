@@ -648,17 +648,24 @@ class FakeDocument {
   readonly body = new FakeElement('body');
   readonly head = new FakeElement('head');
   activeElement: FakeElement | null = null;
+  private listeners = new Map<string, Array<(event: never) => void>>();
 
   createElement(tagName: string): FakeElement {
     return new FakeElement(tagName);
   }
 
-  addEventListener(): void {
-    // Global shortcuts are not exercised here.
+  addEventListener(type: string, listener: (event: never) => void): void {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
   }
 
   removeEventListener(): void {
-    // Global shortcuts are not exercised here.
+    // Not needed for the assertions below.
+  }
+
+  emit(type: string, event: Record<string, unknown>): void {
+    for (const listener of this.listeners.get(type) ?? []) listener(event as never);
   }
 }
 
@@ -719,6 +726,40 @@ test('palette prioritizes an exact bookmark shortcut over suggestions', () => {
     isComposing: false,
     preventDefault: () => undefined,
   });
+  assert.deepEqual(assigned, ['https://github.com']);
+});
+
+test('palette opens an exact shortcut immediately when instantRedirect is enabled', () => {
+  const doc = new FakeDocument();
+  const assigned: string[] = [];
+  const win = {
+    location: { assign: (url: string) => assigned.push(url) },
+    open: (): void => undefined,
+    matchMedia: () => ({ matches: false }),
+  };
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    search: { ...DEFAULT_SETTINGS.search, instantRedirect: true },
+  };
+  const palette = new Palette({
+    links: DEFAULT_LINKS,
+    settings,
+    document: doc as unknown as Document,
+    window: win as unknown as Window,
+  });
+  palette.mount(doc.body as unknown as HTMLElement);
+
+  doc.emit('keydown', {
+    key: 'g',
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    isComposing: false,
+    defaultPrevented: false,
+    target: null,
+    preventDefault: () => undefined,
+  });
+
   assert.deepEqual(assigned, ['https://github.com']);
 });
 
