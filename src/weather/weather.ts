@@ -204,7 +204,7 @@ export function parseForecast(
 
   let start = 0;
   if (currentTime) {
-    const target = shiftIso(currentTime, step);
+    const target = shiftIso(`${currentTime.slice(0, 13)}:00`, step);
     start =
       target === null
         ? 0
