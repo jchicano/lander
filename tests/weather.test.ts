@@ -134,6 +134,30 @@ test('parseForecast uses the current reading then 3-hour steps', () => {
   assert.equal(points[0]?.temperature, 18.4);
 });
 
+test('parseForecast aligns slots to the current hour when the current time has minutes', () => {
+  const payload = forecastPayload();
+  payload.current.time = '2026-12-02T14:15';
+
+  const points = parseForecast(payload, 4, 3);
+
+  assert.deepEqual(
+    points.map((point) => point.time),
+    ['2026-12-02T14:15', '2026-12-02T17:00', '2026-12-02T20:00', '2026-12-02T23:00'],
+  );
+});
+
+test('parseForecast starts the future slots at 02:00 when the current time is 23:15', () => {
+  const payload = forecastPayload();
+  payload.current.time = '2026-12-02T23:15';
+
+  const points = parseForecast(payload, 3, 3);
+
+  assert.deepEqual(
+    points.map((point) => point.time),
+    ['2026-12-02T23:15', '2026-12-03T02:00', '2026-12-03T05:00'],
+  );
+});
+
 test('parseForecast tolerates malformed payloads', () => {
   assert.deepEqual(parseForecast(null), []);
   assert.deepEqual(parseForecast({}), []);
