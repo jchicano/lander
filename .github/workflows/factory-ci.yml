@@ -1,0 +1,86 @@
+# Deterministic checks: CI replaces your manual review.
+# The project must provide "make check" (tests + coverage + lint + types + whatever applies).
+name: factory-ci
+
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      # A clean runner has none of the project's tools: install them the same way a developer would.
+      #   requirements-dev.txt          -> pip install -r requirements-dev.txt
+      #   pyproject.toml with [dev]     -> pip install ".[dev]"
+      #   anything else                 -> the default Python toolchain used by the Makefile
+      - name: Install development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements-dev.txt ]; then
+            python -m pip install -r requirements-dev.txt
+          elif [ -f pyproject.toml ] && python -c 'import tomllib, sys; sys.exit(0 if "dev" in tomllib.load(open("pyproject.toml", "rb")).get("project", {}).get("optional-dependencies", {}) else 1)'; then
+            python -m pip install ".[dev]"
+          elif [ -f package.json ]; then
+            npm ci
+          else
+            python -m pip install pytest pytest-cov ruff mypy
+          fi
+      - name: Lessons file is well formed
+        run: .factory/run lessons validate
+      - name: Valid Kanvas board and tasks with contracts
+        run: .factory/run kanvas_sync validate
+      - name: Layered architecture
+        run: .factory/run architecture
+      - name: Project checks
+        run: make check
+
+  # Test integrity runs as its own job so a rejection shows up as a check named "test-integrity".
+  # needs_you lists that failed check as a test-integrity rejection, with a link to the run.
+  # Tests the PR touches must fail on the base commit, and must not be weakened (deleted test
+  # files, removed assertions, added skips). Test-only and characterization tasks, recognized
+  # from the diff or from the task contract, only get a warning.
+  test-integrity:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements-dev.txt ]; then
+            python -m pip install -r requirements-dev.txt
+          elif [ -f pyproject.toml ] && python -c 'import tomllib, sys; sys.exit(0 if "dev" in tomllib.load(open("pyproject.toml", "rb")).get("project", {}).get("optional-dependencies", {}) else 1)'; then
+            python -m pip install ".[dev]"
+          elif [ -f package.json ]; then
+            npm ci
+          else
+            python -m pip install pytest pytest-cov ruff mypy
+          fi
+      - name: Test integrity
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: .factory/run judge_check --base "origin/$BASE_REF" --head "$HEAD_SHA" --branch "$HEAD_BRANCH" --command "make check"

@@ -1,0 +1,379 @@
+# Merge gate by reversibility:
+#   tier-1-auto   -> merges once factory-ci is green
+#   tier-2-review -> also requires an Open Code Review second opinion with no findings >= high
+#   tier-3-human  -> never merges on its own: human sign-off (you review the PR and accept the task in Kanvas)
+#
+# Uses pull_request_target so the policy, the classifier, and this workflow ALWAYS come from
+# the base branch: a PR cannot lower its own risk by editing them. For that reason, code from
+# the PR is never run here; only its diff is read.
+#
+# Two merge modes, chosen from the repository setting "Allow auto-merge":
+#   enabled  -> gh pr merge --auto: GitHub merges once the required checks are green
+#               (needs branch protection with factory-ci as a required check).
+#   disabled -> direct merge fallback for private repositories on GitHub Free, where auto-merge
+#               and branch protection are not available. The "direct-merge" job runs when
+#               factory-ci completes, re-classifies the PR with the base branch policy, and
+#               squash-merges only if the latest factory-ci run for the exact head commit
+#               succeeded (and, for tier-2, the second opinion passed for that commit).
+#               For tier-2, the second-opinion job also tries the direct merge, covering the
+#               case where the review finishes after factory-ci.
+#
+# Kanvas sync: when a factory/<TASK-ID> pull request is merged, its task is marked done in
+# kanvas.json on the default branch (commit "chore(kanvas): mark <TASK-ID> done after PR #<n>
+# [skip ci]"). A merge by a person triggers the sync-kanvas job (pull_request_target: closed).
+# Merges made with GITHUB_TOKEN start no workflow, so the jobs that merge also run the sync, and
+# direct-merge catches up any merged factory PR whose task is not done yet. Repositories without
+# kanvas.json are skipped. Commit identity: the FACTORY_GIT_NAME and FACTORY_GIT_EMAIL repository
+# variables, or else the repository owner's GitHub noreply address.
+#
+# Secrets for tier-2: OCR_LLM_URL, OCR_LLM_TOKEN, OCR_LLM_MODEL (plus OCR_USE_ANTHROPIC if applicable,
+# and OCR_LLM_EXTRA_HEADERS for providers that need one, e.g. OpenCode Go: x-opencode-session={ocr_session_key}).
+name: factory-gate
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, closed]
+  workflow_run:
+    workflows: [factory-ci]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factory-gate-${{ github.event.pull_request.number || github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  classify:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.action != 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    outputs:
+      tier: ${{ steps.gate.outputs.tier }}
+      auto_merge_setting: ${{ steps.mode.outputs.auto_merge_setting }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Fetch the PR head (only to read its diff)
+        # persist-credentials is false, so authenticate this fetch explicitly: a private repo
+        # rejects an unauthenticated fetch of refs/pull/<n>/head with exit code 128.
+        run: |
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            fetch --no-tags origin "pull/$PR/head:factory-pr-head"
+      - name: Classify with the base branch policy
+        id: gate
+        run: |
+          set -o pipefail
+          .factory/run risk_gate --base "$BASE_SHA" --head factory-pr-head --github-output "$GITHUB_OUTPUT" | tee "$RUNNER_TEMP/verdict.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Uses the REST API directly: it works on a brand-new repository where the factory labels
+      # do not exist yet, and it does not depend on gh pr edit.
+      - name: Risk label
+        env:
+          LABEL: ${{ steps.gate.outputs.label }}
+        run: |
+          case "$LABEL" in
+            factory:tier-1-auto|factory:tier-2-review|factory:tier-3-human) ;;
+            *) echo "Unexpected risk label: '$LABEL'" >&2; exit 1 ;;
+          esac
+          ensure_label() {
+            if gh api "repos/$REPO/labels/$(printf %s "$1" | sed "s/:/%3A/g")" >/dev/null 2>&1; then
+              gh api --method PATCH "repos/$REPO/labels/$(printf %s "$1" | sed "s/:/%3A/g")" -f color="$2" -f description="$3" >/dev/null
+            else
+              gh api --method POST "repos/$REPO/labels" -f name="$1" -f color="$2" -f description="$3" >/dev/null
+            fi
+          }
+          ensure_label factory:tier-1-auto 0e8a16 "Factory: merges on its own once factory-ci is green"
+          ensure_label factory:tier-2-review fbca04 "Factory: needs a green Open Code Review second opinion"
+          ensure_label factory:tier-3-human d93f0b "Factory: needs human sign-off"
+          for tier in tier-1-auto tier-2-review tier-3-human; do
+            if [ "factory:$tier" != "$LABEL" ]; then
+              gh api --method DELETE "repos/$REPO/issues/$PR/labels/factory%3A$tier" >/dev/null 2>&1 || true
+            fi
+          done
+          gh api --method POST "repos/$REPO/issues/$PR/labels" -f "labels[]=$LABEL" >/dev/null
+          echo "Labeled PR #$PR as $LABEL"
+      - name: Merge mode
+        id: mode
+        run: |
+          setting=$(gh api "repos/$REPO" --jq '.allow_auto_merge')
+          echo "auto_merge_setting=$setting" >> "$GITHUB_OUTPUT"
+          echo "allow_auto_merge=$setting" >> "$GITHUB_STEP_SUMMARY"
+      - name: Comment the verdict on the PR
+        env:
+          TIER: ${{ steps.gate.outputs.tier }}
+          LABEL: ${{ steps.gate.outputs.label }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          AUTO: ${{ steps.mode.outputs.auto_merge_setting }}
+        run: |
+          case "$TIER" in
+            tier-1-auto) next="Merges on its own once factory-ci is green." ;;
+            tier-2-review) next="Merges on its own only if factory-ci and the Open Code Review second opinion are green." ;;
+            *) next="Does not merge on its own: a human must review it, merge it, and accept the task in Kanvas." ;;
+          esac
+          if [ "$TIER" = "tier-3-human" ]; then
+            mode="human sign-off"
+          elif [ "$AUTO" = "true" ]; then
+            mode="GitHub auto-merge"
+          else
+            mode="direct merge after factory-ci (auto-merge disabled)"
+          fi
+          fence='~~~'
+          body=$(printf '<!-- factory-gate -->\n### Factory gate: %s\n\n- Label: %s\n- Head commit: %s\n- Merge mode: %s\n- %s\n\nWhy (base branch policy):\n\n%s\n%s\n%s\n' \
+            "$TIER" "$LABEL" "$HEAD_SHA" "$mode" "$next" "$fence" "$(cat "$RUNNER_TEMP/verdict.txt")" "$fence")
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- factory-gate -->")) | .id' | head -n 1)
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$id" -f body="$body" >/dev/null
+          else
+            gh api --method POST "repos/$REPO/issues/$PR/comments" -f body="$body" >/dev/null
+          fi
+
+  second-opinion:
+    needs: classify
+    if: needs.classify.outputs.tier == 'tier-2-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      OCR_LLM_URL: ${{ secrets.OCR_LLM_URL }}
+      OCR_LLM_TOKEN: ${{ secrets.OCR_LLM_TOKEN }}
+      OCR_LLM_MODEL: ${{ secrets.OCR_LLM_MODEL }}
+      OCR_LLM_EXTRA_HEADERS: ${{ secrets.OCR_LLM_EXTRA_HEADERS }}
+      OCR_USE_ANTHROPIC: ${{ secrets.OCR_USE_ANTHROPIC }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      FACTORY_GIT_NAME: ${{ vars.FACTORY_GIT_NAME || github.repository_owner }}
+      FACTORY_GIT_EMAIL: ${{ vars.FACTORY_GIT_EMAIL || format('{0}+{1}@users.noreply.github.com', github.repository_owner_id, github.repository_owner) }}
+    steps:
+      - name: Trusted code (base branch)
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Code under review (PR, never executed)
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Open Code Review
+        working-directory: pr
+        run: |
+          test -n "$OCR_LLM_URL" && test -n "$OCR_LLM_TOKEN" && test -n "$OCR_LLM_MODEL" || {
+            echo "Missing OCR_LLM_* secrets: without a second opinion, tier-2 cannot auto-merge." >&2; exit 1; }
+          npm install -g @alibaba-group/open-code-review
+          ocr review --from "$BASE_SHA" --to HEAD --format sarif --audience agent > ../ocr.sarif
+      - name: Verdict (high/critical findings block)
+        run: base/.factory/run ocr_gate ocr.sarif --block-on high | tee -a "$GITHUB_STEP_SUMMARY"
+      # The direct-merge fallback reads this status later to know that OCR passed for this exact commit.
+      - name: Record the second opinion for this commit
+        run: gh api --method POST "repos/$REPO/statuses/$HEAD_SHA" -f state=success -f context=factory/second-opinion -f description="Open Code Review passed for PR $PR" >/dev/null
+      - name: Direct merge when auto-merge is disabled and factory-ci is already green
+        if: needs.classify.outputs.auto_merge_setting != 'true'
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$REPO/pulls/$PR" --jq '.head.sha')
+          if [ "$head" != "$HEAD_SHA" ]; then echo "Head changed, not merging."; exit 0; fi
+          ci=$(gh api "repos/$REPO/actions/workflows/factory-ci.yml/runs?head_sha=$head&event=pull_request&per_page=50" \
+            --jq '[.workflow_runs[]] | sort_by(.created_at) | last | if . == null then "missing" elif .status != "completed" then "pending" else .conclusion end')
+          if [ "$ci" != "success" ]; then echo "factory-ci is '$ci' for $head: the direct-merge job will merge when it succeeds."; exit 0; fi
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            -C base fetch --no-tags origin "pull/$PR/head:factory-pr-head"
+          tier=$(cd base && .factory/run risk_gate --base "$BASE_SHA" --head factory-pr-head --format json | python -c 'import json, sys; print(json.load(sys.stdin)["tier"])')
+          if [ "$tier" != "tier-2-review" ]; then echo "Re-classified as $tier, not merging here."; exit 0; fi
+          gh pr merge "$PR" --repo "$REPO" --squash --match-head-commit "$head" --delete-branch
+      # A merge made with GITHUB_TOKEN does not trigger sync-kanvas, so sync the board here.
+      - name: Sync Kanvas after the merge
+        if: needs.classify.outputs.auto_merge_setting != 'true'
+        working-directory: base
+        run: if [ -x .factory/sync-kanvas ]; then .factory/sync-kanvas "$BASE_REF" "$PR"; fi
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ocr-review
+          path: ocr.sarif
+          if-no-files-found: ignore
+
+  auto-merge:
+    needs: [classify, second-opinion]
+    if: >-
+      always() && needs.classify.result == 'success' &&
+      needs.classify.outputs.auto_merge_setting == 'true' && (
+        needs.classify.outputs.tier == 'tier-1-auto' ||
+        (needs.classify.outputs.tier == 'tier-2-review' && needs.second-opinion.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable auto-merge (waits for the required checks)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --squash --match-head-commit "$HEAD_SHA"
+
+  # Fallback for repositories without auto-merge (private repositories on GitHub Free).
+  # Runs from the default branch when factory-ci completes for a pull request.
+  direct-merge:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+      statuses: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      FACTORY_GIT_NAME: ${{ vars.FACTORY_GIT_NAME || github.repository_owner }}
+      FACTORY_GIT_EMAIL: ${{ vars.FACTORY_GIT_EMAIL || format('{0}+{1}@users.noreply.github.com', github.repository_owner_id, github.repository_owner) }}
+    steps:
+      - name: Trusted code (default branch)
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Merge eligible pull requests for this commit
+        run: |
+          set -euo pipefail
+          if [ "$(gh api "repos/$REPO" --jq '.allow_auto_merge')" = "true" ]; then
+            echo "Auto-merge is enabled: GitHub merges through the required checks."; exit 0
+          fi
+          prs=$(gh api "repos/$REPO/pulls?state=open&base=$DEFAULT_BRANCH&per_page=100" --paginate \
+            --jq ".[] | select(.head.sha == \"$RUN_SHA\") | select(.draft | not) | select(.head.repo.full_name == \"$REPO\") | .number")
+          if [ -z "$prs" ]; then echo "No open pull request for $RUN_SHA."; exit 0; fi
+
+          ci_state() {
+            gh api "repos/$REPO/actions/workflows/factory-ci.yml/runs?head_sha=$1&event=pull_request&per_page=50" \
+              --jq '[.workflow_runs[]] | sort_by(.created_at) | last | if . == null then "missing" elif .status != "completed" then "pending" else .conclusion end'
+          }
+          ocr_state() {
+            gh api "repos/$REPO/commits/$1/statuses?per_page=100" \
+              --jq '[.[] | select(.context == "factory/second-opinion")] | sort_by(.created_at) | last | if . == null then "missing" else .state end'
+          }
+
+          for pr in $prs; do
+            head=$(gh api "repos/$REPO/pulls/$pr" --jq '.head.sha')
+            if [ "$head" != "$RUN_SHA" ]; then echo "PR #$pr: head changed, skipping."; continue; fi
+            ci=$(ci_state "$head")
+            if [ "$ci" != "success" ]; then echo "PR #$pr: factory-ci is '$ci' for $head, not merging."; continue; fi
+
+            git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+              fetch --no-tags origin "pull/$pr/head:factory-pr-head"
+            base_sha=$(gh api "repos/$REPO/pulls/$pr" --jq '.base.sha')
+            git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+              fetch --no-tags origin "$base_sha"
+            tier=$(.factory/run risk_gate --base "$base_sha" --head factory-pr-head --format json | python -c 'import json, sys; print(json.load(sys.stdin)["tier"])')
+            echo "PR #$pr: $tier (base branch policy)"
+
+            case "$tier" in
+              tier-1-auto) ;;
+              tier-2-review)
+                ocr=$(ocr_state "$head")
+                if [ "$ocr" != "success" ]; then echo "PR #$pr: second opinion is '$ocr', not merging."; continue; fi
+                ;;
+              *) echo "PR #$pr: $tier never merges on its own."; continue ;;
+            esac
+
+            if [ "$(gh api "repos/$REPO/pulls/$pr" --jq '.head.sha')" != "$head" ]; then
+              echo "PR #$pr: head changed before merging, skipping."; continue
+            fi
+            gh pr merge "$pr" --repo "$REPO" --squash --match-head-commit "$head" --delete-branch
+            echo "PR #$pr merged (squash) at $head."
+          done
+      # Merges made with GITHUB_TOKEN (above, the second-opinion job, or GitHub auto-merge enabled
+      # by this workflow) start no workflow, so catch up every recently merged factory PR here.
+      - name: Sync Kanvas with merged factory pull requests
+        run: if [ -x .factory/sync-kanvas ]; then .factory/sync-kanvas "$DEFAULT_BRANCH"; fi
+
+  # Marks the task of a merged factory/<TASK-ID> pull request as done in kanvas.json.
+  # Runs the default branch's own code (never the PR's) and pushes a [skip ci] commit.
+  sync-kanvas:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged == true &&
+      startsWith(github.event.pull_request.head.ref, 'factory/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      FACTORY_GIT_NAME: ${{ vars.FACTORY_GIT_NAME || github.repository_owner }}
+      FACTORY_GIT_EMAIL: ${{ vars.FACTORY_GIT_EMAIL || format('{0}+{1}@users.noreply.github.com', github.repository_owner_id, github.repository_owner) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Mark the task done in kanvas.json
+        run: |
+          if [ ! -f kanvas.json ]; then echo "No kanvas.json: nothing to sync."; exit 0; fi
+          if [ ! -x .factory/sync-kanvas ]; then echo "No .factory/sync-kanvas: run bootstrap --update."; exit 0; fi
+          .factory/sync-kanvas "$BASE_REF" "$PR" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  human-signature:
+    needs: classify
+    if: needs.classify.outputs.tier == 'tier-3-human'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Requires human sign-off
+        run: |
+          echo "### tier-3-human: this PR does not merge on its own" >> "$GITHUB_STEP_SUMMARY"
+          echo "Review it and merge it yourself: the sync-kanvas job then marks the task done in Kanvas." >> "$GITHUB_STEP_SUMMARY"

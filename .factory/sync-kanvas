@@ -1,0 +1,99 @@
+#!/bin/sh
+# Mark the Kanvas tasks of merged factory/<TASK-ID> pull requests as done and push the board.
+#
+# Usage: .factory/sync-kanvas <base-branch> [<pr-number>]
+#   With a PR number: only that PR (run when a merge triggers pull_request_target: closed).
+#   Without one: the last 30 merged factory/* PRs into <base-branch>, oldest first, so a task is
+#   credited to the first PR that delivered it. This catches up merges
+#   that never trigger a workflow, because GitHub does not start workflows for events caused by
+#   GITHUB_TOKEN (the gate's direct merge, or GitHub auto-merge enabled by the gate).
+#
+# Needs GH_TOKEN, gh, git, and a checkout of the default branch (persist-credentials: false is fine:
+# the token is passed per command and never stored). Commit identity: FACTORY_GIT_NAME and
+# FACTORY_GIT_EMAIL. Idempotent: tasks already done are skipped, and nothing is committed or
+# pushed when the board does not change. A repo without kanvas.json is a no-op.
+set -eu
+
+if [ $# -lt 1 ]; then
+  echo "usage: $0 <base-branch> [<pr-number>]" >&2
+  exit 2
+fi
+BASE=$1
+PR=${2:-}
+REPO=${REPO:-${GITHUB_REPOSITORY:-}}
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/.." && pwd)
+cd "$root"
+
+if [ ! -f kanvas.json ]; then
+  echo "No kanvas.json: this project does not use Kanvas; nothing to sync."
+  exit 0
+fi
+
+git_auth() {
+  if [ -n "${GH_TOKEN:-}" ]; then
+    header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+    git -c http.extraheader="$header" "$@"
+  else
+    git "$@"
+  fi
+}
+
+list_merged() {
+  fields='[.number, .headRefName, (.mergeCommit.oid // ""), .title] | @tsv'
+  if [ -n "$PR" ]; then
+    if [ -n "$REPO" ]; then set -- --repo "$REPO"; else set --; fi
+    gh pr view "$PR" "$@" --json number,headRefName,title,mergeCommit,state \
+      --jq "select(.state == \"MERGED\") | $fields"
+  else
+    if [ -n "$REPO" ]; then set -- --repo "$REPO"; else set --; fi
+    gh pr list "$@" --state merged --base "$BASE" --limit 30 --json number,headRefName,title,mergeCommit \
+      --jq "[.[] | select(.headRefName | startswith(\"factory/\"))] | reverse | .[] | $fields"
+  fi
+}
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+list_merged > "$work/prs.tsv"
+if [ ! -s "$work/prs.tsv" ]; then
+  echo "No merged factory/* pull requests to sync."
+  exit 0
+fi
+
+tab=$(printf '\t')
+attempt=1
+while :; do
+  git_auth fetch --no-tags --quiet origin "$BASE"
+  git checkout --quiet --detach FETCH_HEAD
+  : > "$work/report.txt"
+  while IFS="$tab" read -r number branch sha title; do
+    .factory/run kanvas_sync --board "$root/kanvas.json" mark-merged \
+      --branch "$branch" --pr "$number" --sha "$sha" --title "$title" >> "$work/report.txt"
+  done < "$work/prs.tsv"
+  cat "$work/report.txt"
+
+  if git diff --quiet -- kanvas.json; then
+    echo "The board is already up to date."
+    exit 0
+  fi
+  ids=$(sed -n 's/^marked \([^ ]*\) done.*/\1/p' "$work/report.txt" | paste -sd, - | sed 's/,/, /g')
+  if [ -n "$PR" ]; then
+    message="chore(kanvas): mark $ids done after PR #$PR [skip ci]"
+  else
+    message="chore(kanvas): mark $ids done after merged PRs [skip ci]"
+  fi
+  git add kanvas.json
+  git -c user.name="${FACTORY_GIT_NAME:-github-actions[bot]}" \
+      -c user.email="${FACTORY_GIT_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}" \
+      commit --quiet -m "$message"
+  if git_auth push --quiet origin "HEAD:refs/heads/$BASE"; then
+    echo "Pushed: $message"
+    exit 0
+  fi
+  if [ "$attempt" -ge 3 ]; then
+    echo "Could not push the board after $attempt attempts." >&2
+    exit 1
+  fi
+  attempt=$((attempt + 1))
+  echo "$BASE moved while syncing; retrying ($attempt/3)."
+done

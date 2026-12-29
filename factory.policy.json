@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "models": {
+    "planner": "opencode/big-pickle",
+    "coder": "opencode/flint-v1.1-free",
+    "coder_escalated": "opencode-go/deepseek-v4.1-flash",
+    "reviewer": "opencode/big-pickle"
+  },
+  "default_tier": "tier-2-review",
+  "deleted_min_tier": "tier-2-review",
+  "limits": {
+    "tier1_max_files": 10,
+    "tier1_max_changed_lines": 300
+  },
+  "path_rules": [
+    {
+      "tier": "tier-1-auto",
+      "reason": "documentation",
+      "globs": [
+        "docs/**",
+        "**/*.md"
+      ]
+    },
+    {
+      "tier": "tier-1-auto",
+      "reason": "tests",
+      "globs": [
+        "tests/**",
+        "**/test_*.py",
+        "**/*_test.py",
+        "**/*.test.ts",
+        "**/*.spec.ts"
+      ]
+    },
+    {
+      "tier": "tier-2-review",
+      "reason": "agent instructions",
+      "globs": [
+        "AGENTS.md",
+        "CLAUDE.md",
+        "**/AGENTS.md"
+      ]
+    },
+    {
+      "tier": "tier-2-review",
+      "reason": "dependencies and build configuration",
+      "globs": [
+        "pyproject.toml",
+        "package.json",
+        "**/package-lock.json",
+        "**/poetry.lock",
+        "**/uv.lock",
+        "Makefile"
+      ]
+    },
+    {
+      "tier": "tier-3-human",
+      "reason": "migrations or data schema",
+      "globs": [
+        "**/migrations/**",
+        "**/*.sql",
+        "**/schema.prisma",
+        "**/alembic/**"
+      ]
+    },
+    {
+      "tier": "tier-3-human",
+      "reason": "authentication, permissions, or security",
+      "globs": [
+        "**/auth/**",
+        "**/auth.py",
+        "**/security/**",
+        "**/permissions.py",
+        "**/*crypto*"
+      ]
+    },
+    {
+      "tier": "tier-3-human",
+      "reason": "CI, workflows, or the factory itself",
+      "globs": [
+        ".github/**",
+        ".factory/**",
+        "factory.policy.json",
+        "opencode.json",
+        ".agents/skills/**"
+      ]
+    },
+    {
+      "tier": "tier-3-human",
+      "reason": "secrets or environment configuration",
+      "globs": [
+        "**/.env",
+        "**/.env.*",
+        "**/*.pem",
+        "**/*.key",
+        "**/secrets/**"
+      ]
+    },
+    {
+      "tier": "tier-3-human",
+      "reason": "money, payments, or billing",
+      "globs": [
+        "**/billing/**",
+        "**/payments/**"
+      ]
+    }
+  ],
+  "content_rules": [
+    {
+      "tier": "tier-3-human",
+      "reason": "possible plaintext secret",
+      "lines": "added",
+      "regex": "(?i)(api[_-]?key|secret|password|passwd|token)\\s*[:=]\\s*['\"][^'\"]{8,}"
+    },
+    {
+      "tier": "tier-3-human",
+      "reason": "private key",
+      "lines": "added",
+      "regex": "-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    },
+    {
+      "tier": "tier-3-human",
+      "reason": "destructive SQL",
+      "lines": "added",
+      "regex": "(?i)\\b(drop\\s+table|truncate\\s+table|delete\\s+from)\\b"
+    },
+    {
+      "tier": "tier-2-review",
+      "reason": "a test assertion is removed",
+      "lines": "removed",
+      "regex": "^\\s*(assert\\b|self\\.assert|expect\\()",
+      "globs": [
+        "tests/**",
+        "**/test_*.py",
+        "**/*.test.ts",
+        "**/*.spec.ts"
+      ]
+    },
+    {
+      "tier": "tier-2-review",
+      "reason": "a test or type checking is silenced",
+      "lines": "added",
+      "regex": "(pytest\\.mark\\.skip|@unittest\\.skip|\\.skip\\(|# type: ignore|# noqa|eslint-disable)"
+    }
+  ]
+}

@@ -1,0 +1,510 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "update": "disable",
+  "share": "disabled",
+  "permissions": [
+    {
+      "action": "read",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "read",
+      "resource": "*.env",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.env.example",
+      "effect": "allow"
+    },
+    {
+      "action": "read",
+      "resource": "*.pem",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.key",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "edit",
+      "resource": ".github/*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".factory/*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": ".agents/skills/*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "factory.policy.json",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "opencode.json",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "kanvas.json",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*.env",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "*.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "ls *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "cat *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "rg *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "grep *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "find *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "wc *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "head *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "tail *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "make *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "python *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "python3 *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "pytest *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "ruff *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "mypy *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "npm test*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "npm run *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "pnpm *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "rtk *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "ocr *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": ".factory/run *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "python .agents/skills/kanvas/kanvas.py *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "python3 .agents/skills/kanvas/kanvas.py *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git status*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git diff*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git log*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git show*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git add *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git commit *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git switch *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git checkout -b *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git restore *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git stash*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git push -u origin factory/*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git push origin factory/*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "gh pr create *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "gh pr view *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "gh pr checks *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "gh pr diff *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git push *--force*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git push * -f*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git push -f*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git push * main*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git push * master*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git reset --hard*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git clean *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git commit *--no-verify*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "git config *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "gh pr merge *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "gh secret *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "gh auth *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "gh api *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "gh repo *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -rf *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "sudo *",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "npm publish*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "curl * | sh*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "curl * | bash*",
+      "effect": "deny"
+    },
+    {
+      "action": "webfetch",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "websearch",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "question",
+      "resource": "*",
+      "effect": "deny"
+    }
+  ],
+  "agents": {
+    "factory-reviewer": {
+      "description": "Independent second opinion: reviews the branch diff against its contract, with no ability to edit.",
+      "mode": "subagent",
+      "system": "You are an independent reviewer. Read the task contract and the diff against the default branch (git diff origin/<default-branch>...HEAD, where the default branch is master or main). Look for: done_when criteria without real evidence, tests weakened or edited to pass, changes outside the contract's scope, and security or data risks. You may run read-only verification commands (git, rg, tests, typecheck, lint, build) but cannot edit files. This runs unattended: never ask interactive questions; if evidence is missing or a command is not allowed, report it as a FAIL finding with the reason. Reply with concrete findings (file:line, severity low/medium/high/critical) or 'no blocking findings'.",
+      "permissions": [
+        {
+          "action": "edit",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "shell",
+          "resource": "git diff*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git log*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "git show*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "rg *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "ocr *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "rtk *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "make check*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "make test*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "npm test*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "npm run typecheck*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "npm run build*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "node --test*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "pytest *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "python -m pytest*",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "ruff *",
+          "effect": "allow"
+        },
+        {
+          "action": "shell",
+          "resource": "mypy *",
+          "effect": "allow"
+        }
+      ],
+      "model": "opencode/big-pickle"
+    },
+    "factory-planner": {
+      "description": "Plans work: discovers opportunities and writes task contracts.",
+      "mode": "primary",
+      "system": "You plan work for this repository. Follow the discover-opportunities skill: analyze the repo, propose at most 5 tasks with contracts in Kanvas, and stop. Do not edit code.",
+      "model": "opencode/big-pickle"
+    },
+    "factory-coder": {
+      "description": "Implements an approved contract (default coding model).",
+      "mode": "primary",
+      "system": "You implement one approved Kanvas task from its contract. Follow the execute-contract skill, then the verify-and-pr skill.",
+      "model": "opencode/flint-v1.1-free"
+    },
+    "factory-coder-escalated": {
+      "description": "Implements a contract after a failed attempt or on a higher tier (stronger model).",
+      "mode": "primary",
+      "system": "You implement one approved Kanvas task from its contract, after an earlier attempt failed or on a higher-risk tier. Read the previous failure in the attempt evidence and the human notes before changing code. Follow the execute-contract skill, then the verify-and-pr skill.",
+      "model": "opencode-go/deepseek-v4.1-flash"
+    }
+  }
+}

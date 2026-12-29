@@ -1,0 +1,125 @@
+{
+  "kanvas": 1,
+  "title": "lander",
+  "groups": [
+    {
+      "id": "QA",
+      "name": "Quality"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "G-01",
+      "title": "arreglar tiempo por ubicacion",
+      "state": "done",
+      "at": "2026-12-19T08:50:39Z",
+      "by": "human",
+      "desc": "por ejemplo si busco testville, cp 12345, no lo resuelve el tiempo\n\n```factory-contract\n{\"goal\": \"Buscar el tiempo con nombre y código postal (p. ej. \\\"ciudad, 12345\\\") resuelve la ubicación correcta en vez de fallar\", \"inputs\": [\"src/weather/weather.ts\", \"tests/weather.test.ts\"], \"output\": \"Consulta de geocodificación normalizada (nombre + CP) con test de regresión\", \"constraints\": [\"No cambiar la API pública de weather.ts\", \"No romper búsquedas por nombre simple (\\\"A Coruña\\\")\", \"Sin dependencias nuevas\"], \"done_when\": [\"cmd: npm test\", \"cmd: npm run typecheck\", \"check: el test nuevo falla antes del arreglo\"], \"reversibility_tier\": \"tier-1-auto\"}\n```",
+      "notes": [
+        {
+          "at": "2026-12-19T09:32:08Z",
+          "by": "opencode",
+          "text": "Added factory-contract derived from the description"
+        },
+        {
+          "at": "2026-12-28T22:13:16Z",
+          "by": "opencode",
+          "text": "Plan: normalize place queries with postal code for Open-Meteo geocoding, add regression test, keep public API."
+        },
+        {
+          "at": "2026-12-28T22:14:40Z",
+          "by": "opencode",
+          "text": "Weather now resolves a place written with a postal code, for example `ciudad, 12345`: it finds Testville, Testlandia (postal code 12345) instead of failing. Simple name lookups like `A Coruña` keep working, and no public API signatures or dependencies changed.\n\n- Verified with `npm test` (109/109 passing, including a new regression test that failed before the fix) and `npm run typecheck`.\n- Also checked against the live Open-Meteo API: `ciudad, 12345` resolves to `Testville, Testlandia` at 3.45678, 4.56789.\n- PR: https://github.com/jchicano/lander/pull/1. Risk gate classified it tier-2-review (source file uses the default tier; contract declared tier-1-auto).\n- What to check: enter `ciudad, 12345` in Settings -> Appearance -> Ciudad with weather enabled and confirm the strip shows Testville, Testlandia."
+        }
+      ],
+      "started": {
+        "at": "2026-12-28T22:13:16Z",
+        "by": "opencode"
+      }
+    },
+    {
+      "id": "G-02",
+      "title": "atajo de marcador no funciona",
+      "state": "done",
+      "at": "2026-12-28T22:13:25Z",
+      "by": "human",
+      "desc": "he detectado que si pulso la g del atajo de github, aparecen las sugerencias en vez de el marcador como item que se abrira al pulsar enter",
+      "notes": [
+        {
+          "at": "2026-12-28T22:15:02Z",
+          "by": "factory-planner",
+          "text": "Added factory-contract\n\n```factory-contract\n{\"goal\": \"Al escribir en la paleta el atajo exacto de un marcador (p. ej. `g` de GitHub), el marcador aparece como primer resultado seleccionado y pulsar Enter abre su URL en lugar de una sugerencia\", \"inputs\": [\"src/palette/palette.ts\", \"src/palette/suggestions.ts\", \"tests/palette.test.ts\"], \"output\": \"La paleta prioriza el marcador del atajo exacto sobre las sugerencias, con test de regresión que cubre `g` + Enter\", \"constraints\": [\"Mantener las sugerencias para búsquedas normales (p. ej. `react`) y para comandos como `g:react` o `g/...`\", \"Las claves de atajo siguen siendo sensibles a mayúsculas: `G` sigue siendo búsqueda web\", \"No cambiar el comportamiento de URLs, dominios ni `instantRedirect`\", \"Sin dependencias nuevas\"], \"done_when\": [\"cmd: npm test\", \"cmd: npm run typecheck\", \"check: el test nuevo falla antes del arreglo\", \"check: con la paleta abierta y el texto `g`, el primer resultado seleccionado es el marcador de GitHub y Enter abre https://github.com\", \"check: al escribir `react` o `g:react` las sugerencias siguen apareciendo\"], \"reversibility_tier\": \"tier-2-review\"}\n```"
+        },
+        {
+          "at": "2026-12-28T22:15:08Z",
+          "by": "opencode",
+          "text": "Plan: when input is an exact bookmark key, show that bookmark as the first/selected row instead of suggestions; keep suggestions for normal searches and add a regression test."
+        },
+        {
+          "at": "2026-12-28T22:15:32Z",
+          "by": "human",
+          "text": "Adicionalmente he detectado que el ajuste de lanzar atajo inmediatamente sin esperar la pulsacion del enter no esta funcionando"
+        },
+        {
+          "at": "2026-12-28T22:17:17Z",
+          "by": "opencode",
+          "text": "Typing an exact bookmark shortcut in the palette — for example `g` for GitHub — now shows the GitHub bookmark as the first selected result, and pressing Enter opens https://github.com instead of the `gist.github.com` suggestion. Suggestions still appear for normal searches and command paths like `g/` or `g:react`, and shortcut keys remain case-sensitive.\n\n- Verified with `npm test` (110/110 passing, including new palette regression tests that failed before the fix) and `npm run typecheck`.\n- PR: https://github.com/jchicano/lander/pull/2. Risk gate classified it tier-2-review (matches the contract).\n- What to check: open the palette, type `g`, confirm the GitHub bookmark is selected, and press Enter to open GitHub. Also try `g/` and `react` to confirm suggestions still appear."
+        },
+        {
+          "at": "2026-12-28T22:20:58Z",
+          "by": "opencode",
+          "text": "Also fixed the reported issue with **Open shortcuts instantly** (`search.instantRedirect`): pressing an exact bookmark key from the page (palette closed, e.g. `g`) now opens it immediately without waiting for Enter. URLs, domains and partial searches still wait for Enter, and with the setting off it still waits for Enter.\n\n- Verified with `npm test` (111/111 passing, including a new regression test that failed before the fix) and `npm run typecheck`.\n- Pushed follow-up commit `66a47d2` to PR #2: https://github.com/jchicano/lander/pull/2. Risk gate: tier-2-review (matches contract).\n- What to check: enable Settings → Search → \"Open shortcuts instantly\", press `g` from the page and confirm GitHub opens without Enter. Turn the setting off and press `g` to confirm it waits for Enter again."
+        }
+      ],
+      "started": {
+        "at": "2026-12-28T22:15:08Z",
+        "by": "opencode"
+      }
+    },
+    {
+      "id": "QA-01",
+      "title": "Keep the weather rail on the 3-hour grid when the current time has minutes",
+      "state": "todo",
+      "group": "QA",
+      "at": "2026-12-29T21:37:19Z",
+      "by": "opencode-discover",
+      "desc": "The weather preview keeps following forecast points at 3-hour intervals aligned to the hour of the current reading even when Open-Meteo returns a current time with minutes, such as 14:15 or the live 23:15, instead of skipping the next slot and shifting the whole rail one hour late\n\n- **Output:** parseForecast aligns the following slots to the current hour (14:15 yields 17:00, 20:00, 23:00) plus a regression test\n- **Risk:** `tier-2-review`\n- **Done when:** cmd: npm test; cmd: npm run typecheck; check: the new regression test fails before the fix; check: parseForecast with current time 2026-12-02T14:15 and stepHours 3 returns 14:15 followed by 17:00, 20:00 and 23:00, not 18:00; check: a live Open-Meteo response whose current time is 23:15 starts its future slots at 02:00\n\n```factory-contract\n{\"goal\": \"The weather preview keeps following forecast points at 3-hour intervals aligned to the hour of the current reading even when Open-Meteo returns a current time with minutes, such as 14:15 or the live 23:15, instead of skipping the next slot and shifting the whole rail one hour late\", \"inputs\": [\"src/weather/weather.ts\", \"tests/weather.test.ts\"], \"output\": \"parseForecast aligns the following slots to the current hour (14:15 yields 17:00, 20:00, 23:00) plus a regression test\", \"constraints\": [\"Keep the existing behavior for aligned current times such as 14:00 and for payloads without a current reading\", \"Keep the current reading as the first point and keep the requested limit and step semantics\", \"Do not change the public WeatherService API or add dependencies\", \"Do not weaken or remove existing tests\"], \"done_when\": [\"cmd: npm test\", \"cmd: npm run typecheck\", \"check: the new regression test fails before the fix\", \"check: parseForecast with current time 2026-12-02T14:15 and stepHours 3 returns 14:15 followed by 17:00, 20:00 and 23:00, not 18:00\", \"check: a live Open-Meteo response whose current time is 23:15 starts its future slots at 02:00\"], \"reversibility_tier\": \"tier-2-review\"}\n```"
+    },
+    {
+      "id": "QA-02",
+      "title": "Reject unknown versions when importing bookmarks",
+      "state": "proposed",
+      "group": "QA",
+      "at": "2026-12-29T21:37:19Z",
+      "by": "opencode-discover",
+      "desc": "Importing a bookmarks file whose wrapper declares an unsupported version is rejected with the version error, so a future-format export cannot silently overwrite the current bookmarks\n\n- **Output:** parseLinksImport validates the optional wrapper version like parseImport and returns error 'version' for unknown versions, with regression tests\n- **Risk:** `tier-2-review`\n- **Done when:** cmd: npm test; cmd: npm run typecheck; check: the new version regression tests fail before the fix; check: parseLinksImport({ version: 2, links: [validLink] }) returns { ok: false, error: 'version' }; check: importing a bookmarks file with version 2 in the panel announces the version error and leaves the stored bookmarks untouched\n\n```factory-contract\n{\"goal\": \"Importing a bookmarks file whose wrapper declares an unsupported version is rejected with the version error, so a future-format export cannot silently overwrite the current bookmarks\", \"inputs\": [\"src/settings/validate.ts\", \"tests/links-validation.test.ts\", \"tests/export.test.ts\"], \"output\": \"parseLinksImport validates the optional wrapper version like parseImport and returns error 'version' for unknown versions, with regression tests\", \"constraints\": [\"Keep accepting a bare array of bookmarks and a wrapper without a version field\", \"Keep accepting wrapper version 1\", \"Invalid JSON and bad bookmark validation keep their current error codes\", \"Do not change the public Link or import result types or add dependencies\", \"Do not weaken or remove existing tests\"], \"done_when\": [\"cmd: npm test\", \"cmd: npm run typecheck\", \"check: the new version regression tests fail before the fix\", \"check: parseLinksImport({ version: 2, links: [validLink] }) returns { ok: false, error: 'version' }\", \"check: importing a bookmarks file with version 2 in the panel announces the version error and leaves the stored bookmarks untouched\"], \"reversibility_tier\": \"tier-2-review\"}\n```"
+    },
+    {
+      "id": "QA-03",
+      "title": "Require positive integer counts for history entries",
+      "state": "proposed",
+      "group": "QA",
+      "at": "2026-12-29T21:37:19Z",
+      "by": "opencode-discover",
+      "desc": "Imported and stored history entries with fractional or non-positive counts are never accepted as valid and then silently dropped, so a successful import never loses entries because Math.floor turned a positive fractional count into 0\n\n- **Output:** Consistent history count validation in import and history loading/replacement plus regression tests\n- **Risk:** `tier-2-review`\n- **Done when:** cmd: npm test; cmd: npm run typecheck; check: the new regression tests fail before the fix; check: parseImport({ links: [], history: [{ query: 'x', count: 0.5, lastUsed: 1 }] }) returns { ok: false, error: 'history' }; check: history.replace with a 0.5 count stores no entry with count 0\n\n```factory-contract\n{\"goal\": \"Imported and stored history entries with fractional or non-positive counts are never accepted as valid and then silently dropped, so a successful import never loses entries because Math.floor turned a positive fractional count into 0\", \"inputs\": [\"src/settings/validate.ts\", \"src/palette/history.ts\", \"tests/export.test.ts\", \"tests/history.test.ts\", \"tests/palette-history.test.ts\"], \"output\": \"Consistent history count validation in import and history loading/replacement plus regression tests\", \"constraints\": [\"A full import containing a history entry with a fractional count fails as a whole with error 'history'\", \"createHistory load and replace ignore fractional or non-positive counts, matching how they already ignore other malformed entries\", \"Do not change the HistoryEntry shape or add dependencies\", \"Do not weaken or remove existing tests\"], \"done_when\": [\"cmd: npm test\", \"cmd: npm run typecheck\", \"check: the new regression tests fail before the fix\", \"check: parseImport({ links: [], history: [{ query: 'x', count: 0.5, lastUsed: 1 }] }) returns { ok: false, error: 'history' }\", \"check: history.replace with a 0.5 count stores no entry with count 0\"], \"reversibility_tier\": \"tier-2-review\"}\n```"
+    },
+    {
+      "id": "QA-04",
+      "title": "Do not send remote suggestions for command searches under two characters",
+      "state": "todo",
+      "group": "QA",
+      "at": "2026-12-29T21:37:19Z",
+      "by": "opencode-discover",
+      "desc": "Typing an in-site command with a single-character search term such as g:a sends no request to DuckDuckGo, matching the two-character minimum promised for live suggestions, while longer command searches keep working\n\n- **Output:** Suggestion requests are gated by the actual search term length after resolving the command, with regression tests\n- **Risk:** `tier-2-review`\n- **Done when:** cmd: npm test; cmd: npm run typecheck; check: the new regression test fails before the fix; check: with suggestions enabled, opening or typing g:a does not append a DuckDuckGo script or issue a request; check: typing g:react still requests suggestions for the resolved term in the github command context\n\n```factory-contract\n{\"goal\": \"Typing an in-site command with a single-character search term such as g:a sends no request to DuckDuckGo, matching the two-character minimum promised for live suggestions, while longer command searches keep working\", \"inputs\": [\"README.md\", \"src/palette/palette.ts\", \"tests/palette.test.ts\"], \"output\": \"Suggestion requests are gated by the actual search term length after resolving the command, with regression tests\", \"constraints\": [\"No remote suggestion request for g:a or any command whose resolved search term has fewer than two non-space characters\", \"Keep remote suggestions for normal searches of two or more characters and for command searches such as g:react\", \"Keep local default suggestions and palette rows unchanged\", \"Do not add dependencies or change the SuggestionLoader API\", \"Do not weaken or remove existing tests\"], \"done_when\": [\"cmd: npm test\", \"cmd: npm run typecheck\", \"check: the new regression test fails before the fix\", \"check: with suggestions enabled, opening or typing g:a does not append a DuckDuckGo script or issue a request\", \"check: typing g:react still requests suggestions for the resolved term in the github command context\"], \"reversibility_tier\": \"tier-2-review\"}\n```"
+    },
+    {
+      "id": "QA-05",
+      "title": "Honor custom defaults in mergeSettings for invalid dim and idle values",
+      "state": "proposed",
+      "group": "QA",
+      "at": "2026-12-29T21:37:19Z",
+      "by": "opencode-discover",
+      "desc": "Calling mergeSettings with custom defaults falls back to those provided defaults when dimAfterMinutes or idleAfterSeconds has an invalid type, instead of returning the global default settings value\n\n- **Output:** normalizeDim and normalizeIdle use the caller's fallback, with regression tests for custom defaults\n- **Risk:** `tier-2-review`\n- **Done when:** cmd: npm test; cmd: npm run typecheck; check: the new regression test fails before the fix; check: mergeSettings({ ui: { dimAfterMinutes: 'soon', idleAfterSeconds: 'later' } }, customDefaultsWith30And60) returns dimAfterMinutes 30 and idleAfterSeconds 60\n\n```factory-contract\n{\"goal\": \"Calling mergeSettings with custom defaults falls back to those provided defaults when dimAfterMinutes or idleAfterSeconds has an invalid type, instead of returning the global default settings value\", \"inputs\": [\"src/settings/validate.ts\", \"tests/settings.test.ts\"], \"output\": \"normalizeDim and normalizeIdle use the caller's fallback, with regression tests for custom defaults\", \"constraints\": [\"Keep behavior with DEFAULT_SETTINGS identical\", \"Keep snapping numeric values to the allowed options and clamping out-of-range values\", \"Preserve existing public function names and compatibility with current direct calls\", \"Do not add dependencies\", \"Do not weaken or remove existing tests\"], \"done_when\": [\"cmd: npm test\", \"cmd: npm run typecheck\", \"check: the new regression test fails before the fix\", \"check: mergeSettings({ ui: { dimAfterMinutes: 'soon', idleAfterSeconds: 'later' } }, customDefaultsWith30And60) returns dimAfterMinutes 30 and idleAfterSeconds 60\"], \"reversibility_tier\": \"tier-2-review\"}\n```"
+    }
+  ]
+}
