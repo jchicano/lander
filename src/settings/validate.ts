@@ -457,6 +457,9 @@ export function normalizeHistory(value: unknown): HistoryEntry[] | null {
 
 /** Validates a links-only export (array or `{ links }` wrapper). */
 export function parseLinksImport(input: unknown): LinksImportResult {
+  if (isRecord(input) && input.version !== undefined && input.version !== 1) {
+    return { ok: false, error: 'version' };
+  }
   const raw = Array.isArray(input) ? input : isRecord(input) ? input.links : undefined;
   const result = validateLinks(raw);
   if (!result.ok) return { ok: false, error: 'links' };

@@ -199,8 +199,26 @@ test('parseLinksImport accepts arrays and wrapped exports', () => {
   const wrapped = parseLinksImport({ version: 1, links: [VALID] });
   assert.equal(wrapped.ok, true);
 
+  const unversioned = parseLinksImport({ links: [VALID] });
+  assert.equal(unversioned.ok, true);
+
   const invalid = parseLinksImport({ version: 1, links: [{ name: 'No URL' }] });
   assert.deepEqual(invalid, { ok: false, error: 'links' });
+});
+
+test('parseLinksImport rejects unknown wrapper versions', () => {
+  assert.deepEqual(parseLinksImport({ version: 2, links: [VALID] }), {
+    ok: false,
+    error: 'version',
+  });
+  assert.deepEqual(parseLinksImport({ version: 0, links: [VALID] }), {
+    ok: false,
+    error: 'version',
+  });
+  assert.deepEqual(parseLinksImport({ version: '1', links: [VALID] }), {
+    ok: false,
+    error: 'version',
+  });
 });
 
 test('link colors are optional, normalized and validated', () => {
