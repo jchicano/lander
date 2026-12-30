@@ -1,0 +1,33 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "defaultThreadEnvMode": "worktree",
+  "scripts": [
+    {
+      "name": "Setup worktree",
+      "command": "npm ci",
+      "icon": "configure",
+      "runOnWorktreeCreate": true,
+      "async": false
+    },
+    {
+      "name": "Factory doctor",
+      "command": ".factory/run doctor",
+      "icon": "debug"
+    },
+    {
+      "name": "Needs you digest",
+      "command": ".factory/run needs_you",
+      "icon": "play"
+    },
+    {
+      "name": "Kanvas board",
+      "command": "python3 .agents/skills/kanvas/kanvas.py serve",
+      "icon": "configure"
+    },
+    {
+      "name": "Run make check",
+      "command": "make check",
+      "icon": "test"
+    }
+  ]
+}
