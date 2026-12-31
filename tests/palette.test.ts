@@ -774,6 +774,76 @@ test('palette keeps suggestions for path shortcuts and normal searches', async (
   await new Promise((resolve) => setTimeout(resolve, 0));
 });
 
+// --- Paste -----------------------------------------------------------------
+
+function findByClassName(element: FakeElement | null, className: string): FakeElement | null {
+  if (!element) return null;
+  if (element.className === className) return element;
+  for (const child of element.children) {
+    const found = findByClassName(child, className);
+    if (found) return found;
+  }
+  return null;
+}
+
+function pasteEvent(target: unknown, text: string | null): Record<string, unknown> {
+  const event: Record<string, unknown> = {
+    target,
+    defaultPrevented: false,
+    isComposing: false,
+    clipboardData:
+      text === null
+        ? null
+        : { getData: (type: string) => (type === 'text/plain' || type === 'text' ? text : '') },
+  };
+  event.preventDefault = () => {
+    event.defaultPrevented = true;
+  };
+  return event;
+}
+
+function mountPalette(doc: FakeDocument) {
+  const win = {
+    location: { assign: () => undefined },
+    open: () => undefined,
+    matchMedia: () => ({ matches: false }),
+  };
+  const palette = new Palette({
+    links: DEFAULT_LINKS,
+    settings: DEFAULT_SETTINGS,
+    document: doc as unknown as Document,
+    window: win as unknown as Window,
+  });
+  palette.mount(doc.body as unknown as HTMLElement);
+  return palette;
+}
+
+test('palette opens on a paste with no editable target', () => {
+  const doc = new FakeDocument();
+  mountPalette(doc);
+  assert.ok(findByClassName(doc.body, 'palette'), 'the palette root is mounted');
+  const root = findByClassName(doc.body, 'palette');
+  assert.equal(root?.hidden, true, 'the palette starts closed');
+  doc.emit('paste', pasteEvent(doc.body, 'react'));
+  const openRoot = findByClassName(doc.body, 'palette');
+  assert.equal(openRoot?.hidden, false, 'the palette should be open after the paste');
+  const input = findByClassName(doc.body, 'palette__input');
+  assert.ok(input, 'the search input is mounted');
+  assert.equal(input?.value, 'react', 'the pasted text should be the query');
+});
+
+test('a paste with an input target does not open the palette', () => {
+  const doc = new FakeDocument();
+  mountPalette(doc);
+  const input = findByClassName(doc.body, 'palette__input');
+  assert.ok(input, 'the search input is mounted');
+  const event = pasteEvent(input, 'react');
+  doc.emit('paste', event);
+  assert.equal(event.defaultPrevented, false, 'the default paste must be kept');
+  const root = findByClassName(doc.body, 'palette');
+  assert.equal(root?.hidden, true, 'the palette should stay closed');
+});
+
 // --- i18n -------------------------------------------------------------------
 
 test('translator interpolates values and keeps unknown placeholders', () => {

@@ -59,6 +59,16 @@ export interface PaletteOptions {
   onOpenChange?: (open: boolean) => void;
 }
 
+function pastedText(event: ClipboardEvent): string {
+  const data = event.clipboardData;
+  if (!data) return '';
+  try {
+    return data.getData('text/plain') || data.getData('text');
+  } catch {
+    return '';
+  }
+}
+
 function displayUrl(url: string): string {
   return url.replace(/^https?:\/\//i, '');
 }
@@ -75,9 +85,14 @@ function closestOption(target: EventTarget | null): HTMLElement | null {
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
-  if (!isHtmlElement(target)) return false;
-  if (target.isContentEditable) return true;
-  return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT';
+  // Duck-typed on purpose: the same check must also see test doubles, and any
+  // element-like target with one of these tags is an editable field.
+  if (!target) return false;
+  const element = target as { tagName?: string; isContentEditable?: boolean } | null;
+  if (!element) return false;
+  if (element.isContentEditable) return true;
+  const tagName = element.tagName?.toUpperCase();
+  return tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT';
 }
 
 export class Palette {
@@ -208,6 +223,7 @@ export class Palette {
     this.win?.visualViewport?.addEventListener('resize', this.onViewportChange);
     this.win?.visualViewport?.addEventListener('scroll', this.onViewportChange);
     this.doc.addEventListener('keydown', this.onGlobalKeydown, true);
+    this.doc.addEventListener('paste', this.onGlobalPaste, true);
   }
 
   mount(parent?: HTMLElement): void {
@@ -397,6 +413,27 @@ export class Palette {
     event.preventDefault();
     if (event.key === '?') this.open({ index: true });
     else this.open({ query: event.key });
+  };
+
+  /**
+   * A paste with no editable target (nothing focused in a field) is taken over:
+   * the search bar opens with the pasted text as its query. A paste whose
+   * target is an input, textarea or contenteditable is left to the browser.
+   */
+  private readonly onGlobalPaste = (event: ClipboardEvent): void => {
+    if (this.suppressed || event.defaultPrevented) return;
+    if (isEditableTarget(event.target)) return;
+    const text = pastedText(event);
+    if (!text) return;
+    const query = text.trim();
+    if (!query) return;
+
+    event.preventDefault();
+    if (this.isOpen) {
+      this.setQuery(query);
+    } else {
+      this.open({ query });
+    }
   };
 
   private readonly onInput = (): void => {
