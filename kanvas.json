@@ -204,10 +204,17 @@
     {
       "id": "G-03",
       "title": "pasting not working",
-      "state": "todo",
+      "state": "done",
       "at": "2026-12-30T23:11:17Z",
       "by": "human",
-      "desc": "it should appear the search bar"
+      "desc": "it should appear the search bar",
+      "notes": [
+        {
+          "at": "2026-12-31T09:17:44Z",
+          "by": "factory",
+          "text": "Merged via PR #8 (097e74c)."
+        }
+      ]
     }
   ]
 }
