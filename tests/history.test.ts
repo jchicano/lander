@@ -74,6 +74,38 @@ test('replace ignores malformed entries and keeps working without storage', () =
   assert.deepEqual(history.list().map((entry) => entry.query), ['Vue', 'react']);
 });
 
+test('replace ignores fractional counts and never stores a zero count', () => {
+  const storage = fakeStorage();
+  const history = createHistory({ storage, limit: 10 });
+
+  history.replace([
+    { query: 'half', count: 0.5, lastUsed: 50 },
+    { query: 'zero', count: 0, lastUsed: 40 },
+    ...ENTRIES,
+  ]);
+
+  const entries = history.list();
+  assert.deepEqual(entries.map((entry) => entry.query), ['Vue', 'react']);
+  assert.equal(entries.some((entry) => entry.count === 0), false);
+
+  const stored = JSON.parse(storage.getItem(STORAGE_KEYS.history) ?? '[]') as HistoryEntry[];
+  assert.equal(stored.some((entry) => entry.count === 0), false);
+  assert.deepEqual(stored.map((entry) => entry.query), ['Vue', 'react']);
+});
+
+test('loading ignores fractional counts from storage', () => {
+  const storage = fakeStorage({
+    [STORAGE_KEYS.history]: JSON.stringify([
+      { query: 'half', count: 0.5, lastUsed: 50 },
+      ...ENTRIES,
+    ]),
+  });
+
+  const entries = createHistory({ storage }).list();
+  assert.deepEqual(entries.map((entry) => entry.query), ['Vue', 'react']);
+  assert.equal(entries.some((entry) => entry.count === 0), false);
+});
+
 test('clearing persists an empty history', () => {
   const storage = fakeStorage();
   const history = createHistory({ storage });

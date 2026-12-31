@@ -97,6 +97,22 @@ test('invalid imports are rejected as a whole', () => {
   });
 });
 
+test('parseImport rejects fractional and non-positive history counts', () => {
+  for (const count of [0.5, 0, -1]) {
+    assert.deepEqual(
+      parseImport({ links: [], history: [{ query: 'x', count, lastUsed: 1 }] }),
+      { ok: false, error: 'history' },
+    );
+  }
+
+  const valid = parseImport({
+    links: [],
+    history: [{ query: 'x', count: 2, lastUsed: 1 }],
+  });
+  assert.equal(valid.ok, true);
+  if (valid.ok) assert.equal(valid.data.history[0]?.count, 2);
+});
+
 test('a rejected import exposes no partial data', () => {
   const result = parseImport({
     settings: DEFAULT_SETTINGS,

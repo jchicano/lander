@@ -38,7 +38,7 @@ function isEntry(value: unknown): value is HistoryEntry {
     typeof entry.query === 'string' &&
     entry.query.trim().length > 0 &&
     typeof entry.count === 'number' &&
-    Number.isFinite(entry.count) &&
+    Number.isInteger(entry.count) &&
     entry.count > 0 &&
     typeof entry.lastUsed === 'number' &&
     Number.isFinite(entry.lastUsed)
