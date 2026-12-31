@@ -125,6 +125,8 @@ def passed_attempt_without_delivery(root: Path, task_id: str) -> bool:
 
 
 def actionable(root: Path, board: Path) -> dict[str, list[dict[str, Any]]]:
+    from factory.needs_you import open_question
+
     data = load_board(board)
     cover = yolo_cover(data)
     ready = ready_tasks(data)
@@ -136,6 +138,10 @@ def actionable(root: Path, board: Path) -> dict[str, list[dict[str, Any]]]:
         if state not in FEEDBACK_STATES:
             continue
         if not has_contract(task):
+            continue
+        if open_question(task):
+            # The agent asked the human and is waiting for the reply; a passed attempt alone
+            # must not make it resume in a loop (for example after the task was reopened).
             continue
         notes = pending_notes(root, task)
         stopped = stopped_decision(root, task_id)

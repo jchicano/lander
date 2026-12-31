@@ -15,7 +15,7 @@ with `GITHUB_TOKEN` or `GH_TOKEN`. Without either, recovery still reports the lo
 branch state and says that PRs could not be read.
 
 Next steps: `start`, `continue`, `push`, `open-pr`, `wait-for-gate`,
-`finish-task`, `sync-board`, `done`, `needs-you`.
+`finish-task`, `sync-board`, `reopened`, `done`, `needs-you`.
 Exit codes: 0 ok, 1 needs you (with --exit-nonzero-if-action-needed), 2 error.
 """
 
@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from factory.kanvas_sync import load_board, mark_merged, task_map
-from factory.loop_common import LoopError, board_path, check_task_id, git, kanvas, project_root, surface
+from factory.loop_common import LoopError, board_path, check_task_id, git, kanvas, parse_iso, project_root, surface
 
 BRANCH_PREFIX = "factory/"
 
@@ -48,6 +48,7 @@ class PullRequest:
     head: str
     url: str = ""
     merge_sha: str = ""
+    merged_at: str = ""
 
 
 @dataclass
@@ -111,6 +112,7 @@ def fetch_pull_requests(root: Path, branch: str) -> tuple[list[PullRequest] | No
                         str(item.get("headRefName", "")),
                         str(item.get("url", "")),
                         str(merge.get("oid") or ""),
+                        str(item.get("mergedAt") or ""),
                     )
                 )
             return prs, "gh"
@@ -134,6 +136,7 @@ def fetch_pull_requests(root: Path, branch: str) -> tuple[list[PullRequest] | No
                 str(p["head"]["ref"]),
                 str(p.get("html_url", "")),
                 str(p.get("merge_commit_sha") or ""),
+                str(p.get("merged_at") or ""),
             )
             for p in data
         ], "api"
@@ -155,6 +158,30 @@ def branches_for(root: Path, task: str) -> tuple[bool, bool, str]:
     remote = match((git(root, "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/") or "").splitlines())
     branch = local or remote or f"{BRANCH_PREFIX}{task}"
     return local is not None, remote is not None, branch
+
+
+def reopened_after_merge(task: dict[str, Any], merged_at: str) -> bool:
+    """Whether someone reopened the task for more work after its PR was merged.
+
+    A human note or a new start after the merge is a follow-up request, not a crashed board
+    sync: recovery must not mark the task done again.
+    """
+    merged = parse_iso(merged_at)
+    if merged is None:
+        return False
+    notes = task.get("notes")
+    for note in notes if isinstance(notes, list) else []:
+        if not isinstance(note, dict) or str(note.get("by", "")).lower() != "human":
+            continue
+        at = parse_iso(note.get("at"))
+        if at is not None and at > merged:
+            return True
+    started = task.get("started")
+    if isinstance(started, dict):
+        at = parse_iso(started.get("at"))
+        if at is not None and at > merged:
+            return True
+    return False
 
 
 def plan_task(
@@ -202,6 +229,12 @@ def plan_task(
         pr = merged[-1]
         if state == "done":
             plan.next_step, plan.reason = "done", "merged and done"
+        elif reopened_after_merge(task, pr.merged_at):
+            plan.next_step = "reopened"
+            plan.reason = (
+                f"PR #{pr.number} was merged, but {task_id} was reopened after the merge with new work; "
+                "do not mark it done"
+            )
         else:
             plan.next_step = "sync-board"
             plan.reason = f"PR #{pr.number} is merged but {task_id} is {state}: mark it done"
@@ -288,6 +321,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     str(p["head"]),
                     str(p.get("url", "")),
                     str(p.get("merge_sha", "")),
+                    str(p.get("merged_at", p.get("mergedAt", ""))),
                 )
                 for p in raw
             ]
