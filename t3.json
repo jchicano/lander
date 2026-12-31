@@ -10,6 +10,19 @@
       "async": false
     },
     {
+      "name": "Dev",
+      "command": "([ -d node_modules ] || npm ci) && npm run dev -- --port 5174 --strictPort",
+      "icon": "play",
+      "stopOnSettle": true
+    },
+    {
+      "name": "Open preview",
+      "command": "true",
+      "icon": "play",
+      "previewUrl": "http://127.0.0.1:5174/lander/",
+      "autoOpenPreview": true
+    },
+    {
       "name": "Factory doctor",
       "command": ".factory/run doctor",
       "icon": "debug"

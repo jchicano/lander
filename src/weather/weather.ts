@@ -113,10 +113,32 @@ export function buildForecastUrl(latitude: number, longitude: number): string {
   return `${FORECAST_URL}?${params.toString()}`;
 }
 
-export function buildGeocodeUrl(name: string, language: Language = 'en'): string {
+interface PlaceQuery {
+  name: string;
+  postalCode: string | null;
+}
+
+function parsePlaceQuery(place: string): PlaceQuery {
+  const trimmed = place.trim();
+  const comma = trimmed.lastIndexOf(',');
+  if (comma > 0) {
+    const name = trimmed.slice(0, comma).trim();
+    const tail = trimmed.slice(comma + 1).trim();
+    if (name && /\d/.test(tail) && /^[A-Za-z0-9][A-Za-z0-9 -]{1,9}$/.test(tail)) {
+      return { name, postalCode: tail };
+    }
+  }
+  return { name: trimmed, postalCode: null };
+}
+
+export function buildGeocodeUrl(
+  name: string,
+  language: Language = 'en',
+  count = 1,
+): string {
   const params = new URLSearchParams({
     name: name.trim(),
-    count: '1',
+    count: String(Math.max(1, Math.floor(count))),
     language,
     format: 'json',
   });
@@ -124,13 +146,32 @@ export function buildGeocodeUrl(name: string, language: Language = 'en'): string
   return `${GEOCODE_URL}?${params.toString()}`;
 }
 
-export function parseGeocode(payload: unknown): GeocodeResult | null {
+export function parseGeocode(
+  payload: unknown,
+  postalCode: string | null = null,
+): GeocodeResult | null {
   if (!isRecord(payload) || !Array.isArray(payload.results) || payload.results.length === 0) {
     return null;
   }
 
-  const first = payload.results[0];
-  if (!isRecord(first)) return null;
+  const wantedPostal = postalCode?.trim().toLowerCase() ?? null;
+  const candidates = payload.results;
+  let first: Record<string, unknown> | null = null;
+
+  for (const candidate of candidates) {
+    if (!isRecord(candidate)) continue;
+    if (wantedPostal !== null) {
+      const postcodes = Array.isArray(candidate.postcodes) ? candidate.postcodes : [];
+      const matches = postcodes.some(
+        (value) => typeof value === 'string' && value.trim().toLowerCase() === wantedPostal,
+      );
+      if (!matches) continue;
+    }
+    first = candidate;
+    break;
+  }
+
+  if (!first) return null;
 
   const latitude = finiteNumber(first.latitude);
   const longitude = finiteNumber(first.longitude);
@@ -204,7 +245,7 @@ export function parseForecast(
 
   let start = 0;
   if (currentTime) {
-    const target = shiftIso(currentTime, step);
+    const target = shiftIso(`${currentTime.slice(0, 13)}:00`, step);
     start =
       target === null
         ? 0
@@ -390,11 +431,14 @@ export class WeatherService {
   private async geocode(place: string, language: Language): Promise<GeocodeResult> {
     if (!this.fetchImpl) throw new Error('Weather fetch is unavailable');
 
-    const response = await this.fetchImpl(buildGeocodeUrl(place, language));
+    const query = parsePlaceQuery(place);
+    const response = await this.fetchImpl(
+      buildGeocodeUrl(query.name, language, query.postalCode ? 20 : 1),
+    );
     if (!response.ok) throw new Error(`Geocoding request failed: ${response.status}`);
 
     const payload: unknown = await response.json();
-    const result = parseGeocode(payload);
+    const result = parseGeocode(payload, query.postalCode);
     if (!result) throw new Error('Weather place not found');
     return result;
   }
