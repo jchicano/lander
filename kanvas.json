@@ -104,20 +104,52 @@
     {
       "id": "QA-02",
       "title": "Reject unknown versions when importing bookmarks",
-      "state": "proposed",
+      "state": "done",
       "group": "QA",
       "at": "2026-12-29T21:37:19Z",
       "by": "opencode-discover",
-      "desc": "Importing a bookmarks file whose wrapper declares an unsupported version is rejected with the version error, so a future-format export cannot silently overwrite the current bookmarks\n\n- **Output:** parseLinksImport validates the optional wrapper version like parseImport and returns error 'version' for unknown versions, with regression tests\n- **Risk:** `tier-2-review`\n- **Done when:** cmd: npm test; cmd: npm run typecheck; check: the new version regression tests fail before the fix; check: parseLinksImport({ version: 2, links: [validLink] }) returns { ok: false, error: 'version' }; check: importing a bookmarks file with version 2 in the panel announces the version error and leaves the stored bookmarks untouched\n\n```factory-contract\n{\"goal\": \"Importing a bookmarks file whose wrapper declares an unsupported version is rejected with the version error, so a future-format export cannot silently overwrite the current bookmarks\", \"inputs\": [\"src/settings/validate.ts\", \"tests/links-validation.test.ts\", \"tests/export.test.ts\"], \"output\": \"parseLinksImport validates the optional wrapper version like parseImport and returns error 'version' for unknown versions, with regression tests\", \"constraints\": [\"Keep accepting a bare array of bookmarks and a wrapper without a version field\", \"Keep accepting wrapper version 1\", \"Invalid JSON and bad bookmark validation keep their current error codes\", \"Do not change the public Link or import result types or add dependencies\", \"Do not weaken or remove existing tests\"], \"done_when\": [\"cmd: npm test\", \"cmd: npm run typecheck\", \"check: the new version regression tests fail before the fix\", \"check: parseLinksImport({ version: 2, links: [validLink] }) returns { ok: false, error: 'version' }\", \"check: importing a bookmarks file with version 2 in the panel announces the version error and leaves the stored bookmarks untouched\"], \"reversibility_tier\": \"tier-2-review\"}\n```"
+      "desc": "Importing a bookmarks file whose wrapper declares an unsupported version is rejected with the version error, so a future-format export cannot silently overwrite the current bookmarks\n\n- **Output:** parseLinksImport validates the optional wrapper version like parseImport and returns error 'version' for unknown versions, with regression tests\n- **Risk:** `tier-2-review`\n- **Done when:** cmd: npm test; cmd: npm run typecheck; check: the new version regression tests fail before the fix; check: parseLinksImport({ version: 2, links: [validLink] }) returns { ok: false, error: 'version' }; check: importing a bookmarks file with version 2 in the panel announces the version error and leaves the stored bookmarks untouched\n\n```factory-contract\n{\"goal\": \"Importing a bookmarks file whose wrapper declares an unsupported version is rejected with the version error, so a future-format export cannot silently overwrite the current bookmarks\", \"inputs\": [\"src/settings/validate.ts\", \"tests/links-validation.test.ts\", \"tests/export.test.ts\"], \"output\": \"parseLinksImport validates the optional wrapper version like parseImport and returns error 'version' for unknown versions, with regression tests\", \"constraints\": [\"Keep accepting a bare array of bookmarks and a wrapper without a version field\", \"Keep accepting wrapper version 1\", \"Invalid JSON and bad bookmark validation keep their current error codes\", \"Do not change the public Link or import result types or add dependencies\", \"Do not weaken or remove existing tests\"], \"done_when\": [\"cmd: npm test\", \"cmd: npm run typecheck\", \"check: the new version regression tests fail before the fix\", \"check: parseLinksImport({ version: 2, links: [validLink] }) returns { ok: false, error: 'version' }\", \"check: importing a bookmarks file with version 2 in the panel announces the version error and leaves the stored bookmarks untouched\"], \"reversibility_tier\": \"tier-2-review\"}\n```",
+      "notes": [
+        {
+          "at": "2026-12-30T22:30:21Z",
+          "by": "opencode",
+          "text": "Plan: add regression tests for unknown bookmarks import version, make parseLinksImport reject version != 1 like parseImport, verify UI import path and run full checks."
+        },
+        {
+          "at": "2026-12-30T22:34:57Z",
+          "by": "opencode",
+          "text": "Importing a bookmarks file with an unsupported wrapper version now shows the version error and leaves stored bookmarks untouched; bare arrays, unversioned wrappers and version 1 files still import.\n\nPR: https://github.com/jchicano/lander/pull/5\n\nWhat to check:\n- Open the preview at http://127.0.0.1:5175/lander/, go to Settings -> Bookmarks -> Import, and try a JSON file `{\"version\":2,\"links\":[]}`: it should announce \"The file version is not supported.\" and keep the current bookmarks.\n- A version 1 bookmarks file should still import normally.\n- Tests: `npm test` (113 pass) and `npm run typecheck` are green.\n\nEvidence: `.factory/work/QA-02/evidence.md`. Independent review passed (`FACTORY_REVIEW: PASS`)."
+        }
+      ],
+      "started": {
+        "at": "2026-12-30T22:30:21Z",
+        "by": "opencode"
+      }
     },
     {
       "id": "QA-03",
       "title": "Require positive integer counts for history entries",
-      "state": "proposed",
+      "state": "done",
       "group": "QA",
       "at": "2026-12-29T21:37:19Z",
       "by": "opencode-discover",
-      "desc": "Imported and stored history entries with fractional or non-positive counts are never accepted as valid and then silently dropped, so a successful import never loses entries because Math.floor turned a positive fractional count into 0\n\n- **Output:** Consistent history count validation in import and history loading/replacement plus regression tests\n- **Risk:** `tier-2-review`\n- **Done when:** cmd: npm test; cmd: npm run typecheck; check: the new regression tests fail before the fix; check: parseImport({ links: [], history: [{ query: 'x', count: 0.5, lastUsed: 1 }] }) returns { ok: false, error: 'history' }; check: history.replace with a 0.5 count stores no entry with count 0\n\n```factory-contract\n{\"goal\": \"Imported and stored history entries with fractional or non-positive counts are never accepted as valid and then silently dropped, so a successful import never loses entries because Math.floor turned a positive fractional count into 0\", \"inputs\": [\"src/settings/validate.ts\", \"src/palette/history.ts\", \"tests/export.test.ts\", \"tests/history.test.ts\", \"tests/palette-history.test.ts\"], \"output\": \"Consistent history count validation in import and history loading/replacement plus regression tests\", \"constraints\": [\"A full import containing a history entry with a fractional count fails as a whole with error 'history'\", \"createHistory load and replace ignore fractional or non-positive counts, matching how they already ignore other malformed entries\", \"Do not change the HistoryEntry shape or add dependencies\", \"Do not weaken or remove existing tests\"], \"done_when\": [\"cmd: npm test\", \"cmd: npm run typecheck\", \"check: the new regression tests fail before the fix\", \"check: parseImport({ links: [], history: [{ query: 'x', count: 0.5, lastUsed: 1 }] }) returns { ok: false, error: 'history' }\", \"check: history.replace with a 0.5 count stores no entry with count 0\"], \"reversibility_tier\": \"tier-2-review\"}\n```"
+      "desc": "Imported and stored history entries with fractional or non-positive counts are never accepted as valid and then silently dropped, so a successful import never loses entries because Math.floor turned a positive fractional count into 0\n\n- **Output:** Consistent history count validation in import and history loading/replacement plus regression tests\n- **Risk:** `tier-2-review`\n- **Done when:** cmd: npm test; cmd: npm run typecheck; check: the new regression tests fail before the fix; check: parseImport({ links: [], history: [{ query: 'x', count: 0.5, lastUsed: 1 }] }) returns { ok: false, error: 'history' }; check: history.replace with a 0.5 count stores no entry with count 0\n\n```factory-contract\n{\"goal\": \"Imported and stored history entries with fractional or non-positive counts are never accepted as valid and then silently dropped, so a successful import never loses entries because Math.floor turned a positive fractional count into 0\", \"inputs\": [\"src/settings/validate.ts\", \"src/palette/history.ts\", \"tests/export.test.ts\", \"tests/history.test.ts\", \"tests/palette-history.test.ts\"], \"output\": \"Consistent history count validation in import and history loading/replacement plus regression tests\", \"constraints\": [\"A full import containing a history entry with a fractional count fails as a whole with error 'history'\", \"createHistory load and replace ignore fractional or non-positive counts, matching how they already ignore other malformed entries\", \"Do not change the HistoryEntry shape or add dependencies\", \"Do not weaken or remove existing tests\"], \"done_when\": [\"cmd: npm test\", \"cmd: npm run typecheck\", \"check: the new regression tests fail before the fix\", \"check: parseImport({ links: [], history: [{ query: 'x', count: 0.5, lastUsed: 1 }] }) returns { ok: false, error: 'history' }\", \"check: history.replace with a 0.5 count stores no entry with count 0\"], \"reversibility_tier\": \"tier-2-review\"}\n```",
+      "notes": [
+        {
+          "at": "2026-12-30T22:35:06Z",
+          "by": "opencode",
+          "text": "Plan: add regression tests for fractional history counts in import and store, tighten history count validation to positive integers in validate.ts and history.ts, verify full checks."
+        },
+        {
+          "at": "2026-12-30T22:37:44Z",
+          "by": "opencode",
+          "text": "History imports and stored history now require positive integer counts: a fractional count (such as 0.5) rejects the whole import with the history error instead of being accepted and stored as 0, and history loading/replacement ignores fractional or non-positive entries instead of persisting a zero count.\n\nPR: https://github.com/jchicano/lander/pull/6\n\nWhat to check:\n- Look at `src/settings/validate.ts` and `src/palette/history.ts`: both now check `Number.isInteger(count)` and `count > 0`.\n- Try `parseImport({ links: [], history: [{ query: 'x', count: 0.5, lastUsed: 1 }] })`: it should return `{ ok: false, error: 'history' }`.\n- `npm test` (114 pass) and `npm run typecheck` are green.\n\nEvidence: `.factory/work/QA-03/evidence.md`. Independent review passed (`FACTORY_REVIEW: PASS`)."
+        }
+      ],
+      "started": {
+        "at": "2026-12-30T22:35:06Z",
+        "by": "opencode"
+      }
     },
     {
       "id": "QA-04",
@@ -147,11 +179,35 @@
     {
       "id": "QA-05",
       "title": "Honor custom defaults in mergeSettings for invalid dim and idle values",
-      "state": "proposed",
+      "state": "done",
       "group": "QA",
       "at": "2026-12-29T21:37:19Z",
       "by": "opencode-discover",
-      "desc": "Calling mergeSettings with custom defaults falls back to those provided defaults when dimAfterMinutes or idleAfterSeconds has an invalid type, instead of returning the global default settings value\n\n- **Output:** normalizeDim and normalizeIdle use the caller's fallback, with regression tests for custom defaults\n- **Risk:** `tier-2-review`\n- **Done when:** cmd: npm test; cmd: npm run typecheck; check: the new regression test fails before the fix; check: mergeSettings({ ui: { dimAfterMinutes: 'soon', idleAfterSeconds: 'later' } }, customDefaultsWith30And60) returns dimAfterMinutes 30 and idleAfterSeconds 60\n\n```factory-contract\n{\"goal\": \"Calling mergeSettings with custom defaults falls back to those provided defaults when dimAfterMinutes or idleAfterSeconds has an invalid type, instead of returning the global default settings value\", \"inputs\": [\"src/settings/validate.ts\", \"tests/settings.test.ts\"], \"output\": \"normalizeDim and normalizeIdle use the caller's fallback, with regression tests for custom defaults\", \"constraints\": [\"Keep behavior with DEFAULT_SETTINGS identical\", \"Keep snapping numeric values to the allowed options and clamping out-of-range values\", \"Preserve existing public function names and compatibility with current direct calls\", \"Do not add dependencies\", \"Do not weaken or remove existing tests\"], \"done_when\": [\"cmd: npm test\", \"cmd: npm run typecheck\", \"check: the new regression test fails before the fix\", \"check: mergeSettings({ ui: { dimAfterMinutes: 'soon', idleAfterSeconds: 'later' } }, customDefaultsWith30And60) returns dimAfterMinutes 30 and idleAfterSeconds 60\"], \"reversibility_tier\": \"tier-2-review\"}\n```"
+      "desc": "Calling mergeSettings with custom defaults falls back to those provided defaults when dimAfterMinutes or idleAfterSeconds has an invalid type, instead of returning the global default settings value\n\n- **Output:** normalizeDim and normalizeIdle use the caller's fallback, with regression tests for custom defaults\n- **Risk:** `tier-2-review`\n- **Done when:** cmd: npm test; cmd: npm run typecheck; check: the new regression test fails before the fix; check: mergeSettings({ ui: { dimAfterMinutes: 'soon', idleAfterSeconds: 'later' } }, customDefaultsWith30And60) returns dimAfterMinutes 30 and idleAfterSeconds 60\n\n```factory-contract\n{\"goal\": \"Calling mergeSettings with custom defaults falls back to those provided defaults when dimAfterMinutes or idleAfterSeconds has an invalid type, instead of returning the global default settings value\", \"inputs\": [\"src/settings/validate.ts\", \"tests/settings.test.ts\"], \"output\": \"normalizeDim and normalizeIdle use the caller's fallback, with regression tests for custom defaults\", \"constraints\": [\"Keep behavior with DEFAULT_SETTINGS identical\", \"Keep snapping numeric values to the allowed options and clamping out-of-range values\", \"Preserve existing public function names and compatibility with current direct calls\", \"Do not add dependencies\", \"Do not weaken or remove existing tests\"], \"done_when\": [\"cmd: npm test\", \"cmd: npm run typecheck\", \"check: the new regression test fails before the fix\", \"check: mergeSettings({ ui: { dimAfterMinutes: 'soon', idleAfterSeconds: 'later' } }, customDefaultsWith30And60) returns dimAfterMinutes 30 and idleAfterSeconds 60\"], \"reversibility_tier\": \"tier-2-review\"}\n```",
+      "notes": [
+        {
+          "at": "2026-12-30T22:37:59Z",
+          "by": "opencode",
+          "text": "Plan: add failing regression test for custom defaults with invalid dim/idle values, pass fallback through normalizeDim/normalizeIdle, run full checks."
+        },
+        {
+          "at": "2026-12-30T22:40:04Z",
+          "by": "opencode",
+          "text": "Settings loaded with custom defaults now keep those custom defaults when `dimAfterMinutes` or `idleAfterSeconds` is malformed, instead of falling back to the global app defaults; numeric snapping, clamping and default-settings behavior are unchanged.\n\nPR: https://github.com/jchicano/lander/pull/7\n\nWhat to check:\n- Look at `src/settings/validate.ts`: `normalizeDim`/`normalizeIdle` accept an optional fallback and `mergeSettings` passes the caller's UI defaults.\n- Try `mergeSettings({ ui: { dimAfterMinutes: 'soon', idleAfterSeconds: 'later' } }, customDefaultsWith30And60)`: it should return 30 and 60.\n- `npm test` (112 pass) and `npm run typecheck` are green.\n\nEvidence: `.factory/work/QA-05/evidence.md`. Independent review passed (`FACTORY_REVIEW: PASS`)."
+        }
+      ],
+      "started": {
+        "at": "2026-12-30T22:37:59Z",
+        "by": "opencode"
+      }
+    },
+    {
+      "id": "G-03",
+      "title": "pasting not working",
+      "state": "todo",
+      "at": "2026-12-30T23:11:17Z",
+      "by": "human",
+      "desc": "it should appear the search bar"
     }
   ]
 }

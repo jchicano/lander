@@ -25,6 +25,11 @@ class FakeElement {
   autocomplete = '';
   spellcheck = true;
   scrollTop = 0;
+  src = '';
+  readonly style = {
+    setProperty: (): void => undefined,
+  };
+  private readonly listeners = new Map<string, Array<(event: unknown) => void>>();
   private text = '';
 
   constructor(tagName: string) {
@@ -69,16 +74,31 @@ class FakeElement {
     return this.attributes.has(name);
   }
 
-  addEventListener(): void {
-    // No user interaction is needed for history rendering.
+  addEventListener(type: string, listener: (event: unknown) => void): void {
+    const listeners = this.listeners.get(type) ?? [];
+    listeners.push(listener);
+    this.listeners.set(type, listeners);
   }
 
-  removeEventListener(): void {
-    // No user interaction is needed for history rendering.
+  removeEventListener(type: string, listener: (event: unknown) => void): void {
+    const listeners = this.listeners.get(type);
+    if (!listeners) return;
+    this.listeners.set(
+      type,
+      listeners.filter((item) => item !== listener),
+    );
+  }
+
+  dispatch(type: string, event: unknown = {}): void {
+    for (const listener of this.listeners.get(type) ?? []) listener(event);
   }
 
   focus(): void {
     // Focus is irrelevant for the assertions below.
+  }
+
+  blur(): void {
+    // Blur is irrelevant for the assertions below.
   }
 
   setSelectionRange(): void {
@@ -115,6 +135,8 @@ class FakeElement {
 
 class FakeDocument {
   readonly body = new FakeElement('body');
+  readonly head = new FakeElement('head');
+  readonly documentElement = new FakeElement('html');
   activeElement: FakeElement | null = null;
 
   createElement(tagName: string): FakeElement {
@@ -160,6 +182,13 @@ function quietSettings(): Settings {
   };
 }
 
+function suggestionsSettings(): Settings {
+  return {
+    ...DEFAULT_SETTINGS,
+    search: { ...DEFAULT_SETTINGS.search, suggestions: true },
+  };
+}
+
 function mountPalette(doc: FakeDocument, history: ReturnType<typeof createHistory>): Palette {
   const palette = new Palette({
     links: DEFAULT_LINKS,
@@ -169,6 +198,30 @@ function mountPalette(doc: FakeDocument, history: ReturnType<typeof createHistor
   });
   palette.mount(doc.body as unknown as HTMLElement);
   return palette;
+}
+
+function mountSuggestionsPalette(doc: FakeDocument): Palette {
+  const palette = new Palette({
+    links: DEFAULT_LINKS,
+    settings: suggestionsSettings(),
+    document: doc as unknown as Document,
+    history: createHistory({ storage: fakeStorage() }),
+  });
+  palette.mount(doc.body as unknown as HTMLElement);
+  return palette;
+}
+
+function suggestionScripts(doc: FakeDocument): FakeElement[] {
+  return doc.head.children.filter((child) => child.tagName === 'script');
+}
+
+function findByClassName(element: FakeElement, className: string): FakeElement | null {
+  if (element.className.split(/\s+/).includes(className)) return element;
+  for (const child of element.children) {
+    const found = findByClassName(child, className);
+    if (found) return found;
+  }
+  return null;
 }
 
 function paletteList(doc: FakeDocument): FakeElement {
@@ -204,4 +257,49 @@ test('palette shows history restored and appended through the shared instance', 
   history.add('solid docs');
   palette.open({ query: 'solid' });
   assert.match(textOf(paletteList(doc)), /solid docs/);
+});
+
+test('palette does not request remote suggestions for command searches under two characters', () => {
+  const doc = new FakeDocument();
+  const palette = mountSuggestionsPalette(doc);
+
+  try {
+    palette.open({ query: 'g:a' });
+    const openedScripts = suggestionScripts(doc).map((script) => script.src);
+    assert.deepEqual(openedScripts, []);
+
+    palette.open({ query: '' });
+    const input = findByClassName(doc.body, 'palette__input');
+    assert.ok(input, 'palette input should be mounted');
+    input.value = 'g:a';
+    input.dispatch('input');
+    const typedScripts = suggestionScripts(doc).map((script) => script.src);
+    assert.deepEqual(typedScripts, []);
+  } finally {
+    palette.destroy();
+  }
+});
+
+test('palette still requests remote suggestions for g:react and normal searches', () => {
+  const doc = new FakeDocument();
+  const palette = mountSuggestionsPalette(doc);
+
+  try {
+    palette.open({ query: 'g:react' });
+    const commandScripts = suggestionScripts(doc).map((script) => script.src);
+    assert.equal(commandScripts.length, 1);
+    const commandUrl = new URL(commandScripts[0] ?? '');
+    assert.equal(commandUrl.origin, 'https://duckduckgo.com');
+    assert.equal(commandUrl.searchParams.get('q'), 'react');
+
+    palette.close();
+    palette.open({ query: 'react' });
+    const normalScripts = suggestionScripts(doc).map((script) => script.src);
+    assert.equal(normalScripts.length, 1);
+    const normalUrl = new URL(normalScripts[0] ?? '');
+    assert.equal(normalUrl.origin, 'https://duckduckgo.com');
+    assert.equal(normalUrl.searchParams.get('q'), 'react');
+  } finally {
+    palette.destroy();
+  }
 });
