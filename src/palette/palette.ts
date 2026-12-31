@@ -545,7 +545,7 @@ export class Palette {
   }
 
   private requestSuggestions(query: string): void {
-    if (!this.settings.search.suggestions || query.length < 2) return;
+    if (!this.settings.search.suggestions) return;
 
     const intent = resolveQuery(query, this.context());
     let search: string | null = null;
@@ -560,7 +560,7 @@ export class Palette {
       prefix = `${intent.link.key}:`;
     }
 
-    if (search === null) return;
+    if (search === null || search.replace(/\s+/g, '').length < 2) return;
 
     const token = ++this.suggestionToken;
     void this.suggestions.load(search).then((values) => {

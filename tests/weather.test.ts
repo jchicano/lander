@@ -134,6 +134,30 @@ test('parseForecast uses the current reading then 3-hour steps', () => {
   assert.equal(points[0]?.temperature, 18.4);
 });
 
+test('parseForecast aligns slots to the current hour when the current time has minutes', () => {
+  const payload = forecastPayload();
+  payload.current.time = '2026-12-02T14:15';
+
+  const points = parseForecast(payload, 4, 3);
+
+  assert.deepEqual(
+    points.map((point) => point.time),
+    ['2026-12-02T14:15', '2026-12-02T17:00', '2026-12-02T20:00', '2026-12-02T23:00'],
+  );
+});
+
+test('parseForecast starts the future slots at 02:00 when the current time is 23:15', () => {
+  const payload = forecastPayload();
+  payload.current.time = '2026-12-02T23:15';
+
+  const points = parseForecast(payload, 3, 3);
+
+  assert.deepEqual(
+    points.map((point) => point.time),
+    ['2026-12-02T23:15', '2026-12-03T02:00', '2026-12-03T05:00'],
+  );
+});
+
 test('parseForecast tolerates malformed payloads', () => {
   assert.deepEqual(parseForecast(null), []);
   assert.deepEqual(parseForecast({}), []);
@@ -147,6 +171,50 @@ test('parseWeatherTrends compares feels-like with yesterday and tomorrow', () =>
     now: null,
     tomorrow: null,
   });
+});
+
+test('WeatherService resolves a place name with a postal code', async () => {
+  const storage: WeatherStorage | null = null;
+  let geocodeName = '';
+  let geocodeCount = '';
+
+  const fetchImpl = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    if (url.origin === 'https://geocoding-api.open-meteo.com') {
+      geocodeName = url.searchParams.get('name') ?? '';
+      geocodeCount = url.searchParams.get('count') ?? '';
+      const payload = geocodeName === 'testville'
+        ? {
+            results: [
+              {
+                name: 'Testville',
+                latitude: 1.23456,
+                longitude: 2.34567,
+                country: 'Testlandia Norte',
+              },
+              {
+                name: 'Testville',
+                latitude: 3.45678,
+                longitude: 4.56789,
+                postcodes: ['12345'],
+                country: 'Testlandia Sur',
+              },
+            ],
+          }
+        : {};
+      return new Response(JSON.stringify(payload), { status: 200 });
+    }
+    return new Response(JSON.stringify(forecastPayload()), { status: 200 });
+  }) as typeof fetch;
+
+  const service = new WeatherService({ storage, fetchImpl });
+
+  const forecast = await service.load('testville, 12345', 'es');
+  assert.equal(geocodeName, 'testville');
+  assert.ok(Number(geocodeCount) > 1);
+  assert.equal(forecast.label, 'Testville, Testlandia Sur');
+  assert.equal(forecast.latitude, 3.45678);
+  assert.equal(forecast.longitude, 4.56789);
 });
 
 test('WeatherService geocodes, caches and reuses the forecast', async () => {
