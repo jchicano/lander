@@ -123,6 +123,24 @@ test('idle timeout snaps to the allowed options', () => {
   assert.equal(normalizeIdle('x'), DEFAULT_SETTINGS.ui.idleAfterSeconds);
 });
 
+test('mergeSettings falls back to custom defaults for invalid dim and idle values', () => {
+  const customDefaults: Settings = {
+    ...DEFAULT_SETTINGS,
+    ui: { ...DEFAULT_SETTINGS.ui, dimAfterMinutes: 30, idleAfterSeconds: 60 },
+  };
+  const merged = mergeSettings(
+    { ui: { dimAfterMinutes: 'soon', idleAfterSeconds: 'later' } },
+    customDefaults,
+  );
+
+  assert.equal(merged.ui.dimAfterMinutes, 30);
+  assert.equal(merged.ui.idleAfterSeconds, 60);
+  assert.equal(normalizeDim('soon', 30), 30);
+  assert.equal(normalizeIdle('later', 60), 60);
+  assert.equal(normalizeDim('soon'), DEFAULT_SETTINGS.ui.dimAfterMinutes);
+  assert.equal(normalizeIdle('later'), DEFAULT_SETTINGS.ui.idleAfterSeconds);
+});
+
 test('mergeSettings uses the provided defaults for missing fields', () => {
   const defaults: Settings = {
     ...DEFAULT_SETTINGS,

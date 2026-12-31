@@ -123,9 +123,12 @@ function readPlace(value: unknown, fallback: string): string {
 }
 
 /** Snaps an arbitrary attenuation to the closest allowed option. */
-export function normalizeDim(value: unknown): number {
+export function normalizeDim(
+  value: unknown,
+  fallback: number = DEFAULT_SETTINGS.ui.dimAfterMinutes,
+): number {
   const numeric = finiteNumber(value);
-  if (numeric === null) return DEFAULT_SETTINGS.ui.dimAfterMinutes;
+  if (numeric === null) return fallback;
 
   const bounded = clamp(numeric, 0, 30);
   let best: number = DIM_OPTIONS[0];
@@ -143,9 +146,12 @@ export function normalizeDim(value: unknown): number {
 }
 
 /** Snaps an arbitrary idle timeout to the closest allowed option. */
-export function normalizeIdle(value: unknown): number {
+export function normalizeIdle(
+  value: unknown,
+  fallback: number = DEFAULT_SETTINGS.ui.idleAfterSeconds,
+): number {
   const numeric = finiteNumber(value);
-  if (numeric === null) return DEFAULT_SETTINGS.ui.idleAfterSeconds;
+  if (numeric === null) return fallback;
 
   const bounded = clamp(numeric, 0, 120);
   let best: number = IDLE_OPTIONS[0];
@@ -211,8 +217,14 @@ export function mergeSettings(
     },
     ui: {
       language: pickOne(uiRaw.language, LANGUAGES, defaults.ui.language),
-      dimAfterMinutes: normalizeDim(uiRaw.dimAfterMinutes ?? defaults.ui.dimAfterMinutes),
-      idleAfterSeconds: normalizeIdle(uiRaw.idleAfterSeconds ?? defaults.ui.idleAfterSeconds),
+      dimAfterMinutes: normalizeDim(
+        uiRaw.dimAfterMinutes ?? defaults.ui.dimAfterMinutes,
+        defaults.ui.dimAfterMinutes,
+      ),
+      idleAfterSeconds: normalizeIdle(
+        uiRaw.idleAfterSeconds ?? defaults.ui.idleAfterSeconds,
+        defaults.ui.idleAfterSeconds,
+      ),
       showFavicons: readBoolean(uiRaw.showFavicons, defaults.ui.showFavicons),
     },
     weather: {
