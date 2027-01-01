@@ -225,7 +225,11 @@ def run_check_on_base(repo: Path, base: str, test_files: Sequence[str], command:
 
 
 def contract_is_test_only(board_path: Path, task_id: str) -> bool | None:
-    """True/False from the task's contract; None when the task or its contract cannot be read."""
+    """True/False from the task's contract; None when the task or its contract cannot be read.
+
+    A False result means the contract does not declare tests-only work; it must not override a
+    test-only diff, which judge() still infers from the changed files when test_only is None.
+    """
     try:
         task = task_map(load_board(board_path)).get(task_id.upper())
         contract = extract_contract(task) if task else None
@@ -233,7 +237,7 @@ def contract_is_test_only(board_path: Path, task_id: str) -> bool | None:
         return None
     if contract is None:
         return None
-    text = " ".join([contract.output, *contract.constraints])
+    text = " ".join([contract.goal, contract.output, *contract.constraints])
     return bool(TEST_ONLY_RE.search(text))
 
 
@@ -349,8 +353,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 board = None
             if board is not None:
                 decided = contract_is_test_only(board, task_id)
-                if decided is not None:
-                    test_only, source = decided, f"contract {task_id}"
+                if decided is True:
+                    test_only, source = True, f"contract {task_id}"
 
     try:
         report = judge(repo, args.base, args.head, args.command, args.timeout, test_only=test_only)
@@ -360,7 +364,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if report.verdict == "fail":
         # One short line with the reason, for anyone reading the run log from the panel.
-        print(f"{MARKER} {short_reason(report)}")
+        # In JSON mode stdout carries only the JSON document, so the marker goes to stderr.
+        stream = sys.stderr if args.format == "json" else sys.stdout
+        print(f"{MARKER} {short_reason(report)}", file=stream)
     if args.format == "json":
         print(
             json.dumps(

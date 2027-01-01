@@ -330,6 +330,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--cooldown", type=float, default=60.0, help="minimum seconds between two triggers")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args(argv)
+    ade = (args.ade or "").strip() or "orca"
+    if ade not in ADE_TRIGGERS:
+        print(
+            f"error: unknown ADE {ade!r}; choose from: {', '.join(ADE_TRIGGERS)}",
+            file=sys.stderr,
+        )
+        return 2
+    args.ade = ade
     board = board_path(args.board)
     if board is None or not board.is_file():
         print("error: no kanvas.json found", file=sys.stderr)

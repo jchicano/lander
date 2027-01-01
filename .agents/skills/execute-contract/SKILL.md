@@ -40,7 +40,10 @@ elif git show-ref --verify --quiet refs/remotes/origin/factory/<ID>; then
 else
   git switch -c factory/<ID>
 fi
-# Only a task in todo is started; a resumed task in doing or review keeps its state.
+# If the task is still in todo (for example one the human sent back from review),
+# move it to doing now, before reading code or changing files, so the board shows
+# it in progress. If it is already doing or review (a resumed task, or one the T3
+# workflow already claimed), keep its state and do not call start.
 .factory/run kanvas_sync --as opencode start <ID> --plan "Plan: <2-3 lines>"
 .factory/run lessons list          # known failures and their checks
 ```

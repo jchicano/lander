@@ -34,6 +34,116 @@ class Check:
     detail: str
 
 
+PRINCIPLE_DOCS = ("PRODUCT", "DESIGN", "SECURITY")
+SCHEDULE_RE = re.compile(r"(?i)\b(schedule[sd]?|scheduling|cron)\b")
+UPKEEP_RE = re.compile(r"(?i)\b(discovery|upkeep|maintenance)\b")
+
+
+def _read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def _markdown_headings(text: str) -> list[str]:
+    return [line for line in text.splitlines() if re.match(r"^\s{0,3}#{1,6}\s+", line)]
+
+
+def _check_principles(root: Path) -> Check:
+    agents = _read_text(root / "AGENTS.md")
+    headings = _markdown_headings(agents)
+    missing = []
+    for name in PRINCIPLE_DOCS:
+        doc = root / "docs" / f"{name}.md"
+        heading = any(re.search(rf"\b{name}\b", line, re.IGNORECASE) for line in headings)
+        if not doc.is_file() and not heading:
+            missing.append(name)
+    if missing:
+        docs = ", ".join(f"docs/{name}.md" for name in missing)
+        heads = ", ".join(f"{name.title()}" for name in missing)
+        return Check(
+            "principles",
+            "warn",
+            f"missing {docs} (or {heads} headings in AGENTS.md): add product, design, and security principles",
+        )
+    return Check("principles", "ok", "docs/PRODUCT.md, docs/DESIGN.md and docs/SECURITY.md present")
+
+
+def _check_self_check(root: Path) -> Check:
+    verify = root / "docs" / "VERIFY.md"
+    agents = _read_text(root / "AGENTS.md")
+    section = any(re.search(r"check your work", line, re.IGNORECASE) for line in _markdown_headings(agents))
+    skills = root / ".agents" / "skills"
+    verify_skill = (
+        any(
+            path.is_dir() and "verify" in path.name.lower() and (path / "SKILL.md").is_file()
+            for path in skills.iterdir()
+        )
+        if skills.is_dir()
+        else False
+    )
+    found = []
+    if verify.is_file():
+        found.append("docs/VERIFY.md")
+    if section:
+        found.append("AGENTS.md Check your work section")
+    if verify_skill:
+        found.append("verify skill")
+    if found:
+        return Check("self-check", "ok", ", ".join(found))
+    return Check(
+        "self-check",
+        "warn",
+        "no docs/VERIFY.md, 'Check your work' section in AGENTS.md, or verify skill under .agents/skills/ "
+        "describing how to exercise the real app; add one",
+    )
+
+
+def _check_fresh_copy(root: Path) -> Check:
+    path = root / ".github" / "workflows" / "factory-ci.yml"
+    if not path.is_file():
+        return Check(
+            "fresh-copy",
+            "warn",
+            "missing .github/workflows/factory-ci.yml: add a CI workflow that installs dev dependencies "
+            "and runs `make check` on a clean checkout",
+        )
+    if "make check" not in _read_text(path):
+        return Check(
+            "fresh-copy",
+            "warn",
+            ".github/workflows/factory-ci.yml does not run `make check`: add a clean-checkout CI job "
+            "that installs dev dependencies and runs `make check`",
+        )
+    return Check("fresh-copy", "ok", ".github/workflows/factory-ci.yml runs make check")
+
+
+def _check_upkeep(root: Path) -> Check:
+    workflows = root / ".github" / "workflows"
+    if workflows.is_dir():
+        for path in sorted(workflows.glob("*.y*ml")):
+            text = _read_text(path)
+            if re.search(r"(?m)^\s*(?:on:\s*schedule|schedule\s*:)|cron\s*:", text):
+                return Check("upkeep", "ok", f"scheduled automation in {path.relative_to(root)}")
+    docs = [root / "README.md", root / "AGENTS.md"]
+    docs_dir = root / "docs"
+    if docs_dir.is_dir():
+        docs.extend(sorted(docs_dir.rglob("*.md")))
+    for path in docs:
+        if not path.is_file():
+            continue
+        for line in _read_text(path).splitlines():
+            if SCHEDULE_RE.search(line) and UPKEEP_RE.search(line):
+                return Check("upkeep", "ok", f"scheduled discovery/upkeep documented in {path.relative_to(root)}")
+    return Check(
+        "upkeep",
+        "warn",
+        "no scheduled discovery or upkeep found: add a scheduled workflow (`on: schedule`) or document "
+        "the schedule in README.md or docs/",
+    )
+
+
 def run_checks(root: Path, board: Path | None) -> list[Check]:
     checks: list[Check] = []
     version = sys.version_info
@@ -89,6 +199,11 @@ def run_checks(root: Path, board: Path | None) -> list[Check]:
     for workflow in ("factory-ci.yml", "factory-gate.yml"):
         present = (root / ".github" / "workflows" / workflow).is_file()
         checks.append(Check(workflow, "ok" if present else "warn", "present" if present else "missing"))
+
+    checks.append(_check_principles(root))
+    checks.append(_check_self_check(root))
+    checks.append(_check_fresh_copy(root))
+    checks.append(_check_upkeep(root))
 
     stopped = [r for r in all_records(root) if r.get("stopped")]
     if stopped:

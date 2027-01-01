@@ -23,6 +23,7 @@ the command output, and `SUMMARY.md`.
     .factory/run attempts record QA-02 --status passed
     .factory/run attempts status QA-02
     .factory/run attempts reset QA-02                       # after you answered on the board
+    .factory/run attempts report [--format json]             # read-only summary of recorded attempts
 
 Exit codes: 0 continue, 3 stopped (stall, budget, or attempts exhausted), 2 usage or state error.
 """
@@ -432,6 +433,174 @@ def all_records(root: Path) -> list[dict[str, Any]]:
     return out
 
 
+STOP_DECISIONS = ("stall", "budget", "attempts", "blocked")
+
+
+def _empty_bucket() -> dict[str, Any]:
+    return {"attempts": 0, "passed": 0, "failed": 0, "stopped": 0, "running": 0, "success_rate": 0.0}
+
+
+def _success_rate(bucket: dict[str, Any]) -> float:
+    attempts = int(bucket.get("attempts", 0))
+    if attempts <= 0:
+        return 0.0
+    return round(int(bucket.get("passed", 0)) / attempts * 100.0, 1)
+
+
+def _bump(buckets: dict[str, dict[str, Any]], key: str, outcome: str) -> None:
+    bucket = buckets.setdefault(key, _empty_bucket())
+    bucket["attempts"] += 1
+    bucket[outcome] += 1
+    bucket["success_rate"] = _success_rate(bucket)
+
+
+def _attempt_outcome(status: str, decision: object) -> str | None:
+    if status == "passed":
+        return "passed"
+    if status == "running":
+        return "running"
+    if status == "blocked":
+        return "stopped"
+    if status == "failed":
+        if isinstance(decision, str) and decision in STOP_DECISIONS:
+            return "stopped"
+        return "failed"
+    return None
+
+
+def _board_tiers(board: Path | None) -> dict[str, str]:
+    if board is None or not board.is_file():
+        return {}
+    try:
+        from factory.kanvas_sync import extract_contract, load_board, task_map
+
+        tasks = task_map(load_board(board))
+    except Exception:
+        return {}
+    tiers: dict[str, str] = {}
+    for task_id, task in tasks.items():
+        try:
+            contract = extract_contract(task)
+        except Exception:
+            continue
+        tier = contract.reversibility_tier if contract else ""
+        if isinstance(tier, str) and tier:
+            tiers[str(task_id).upper()] = tier
+    return tiers
+
+
+def build_report(root: Path, board: Path | None = None) -> dict[str, Any]:
+    """Summarise local attempt records by outcome, stop reason, model, and task tier."""
+    folder = state_dir(root) / "attempts"
+    paths = sorted(folder.glob("*.json")) if folder.is_dir() else []
+    board_tiers = _board_tiers(board)
+    overall = _empty_bucket()
+    by_model: dict[str, dict[str, Any]] = {}
+    by_tier: dict[str, dict[str, Any]] = {}
+    stop_reasons: dict[str, int] = {decision: 0 for decision in STOP_DECISIONS}
+    records = 0
+    skipped = 0
+
+    for path in paths:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            skipped += 1
+            continue
+        if not isinstance(data, dict):
+            skipped += 1
+            continue
+        attempts_list = data.get("attempts")
+        if not isinstance(attempts_list, list):
+            skipped += 1
+            continue
+        records += 1
+        task_id = str(data.get("task") or path.stem).upper()
+        record_tier = data.get("tier")
+        default_tier = (
+            record_tier if isinstance(record_tier, str) and record_tier else board_tiers.get(task_id, "unknown")
+        )
+        saw_stop = False
+        for item in attempts_list:
+            if not isinstance(item, dict):
+                skipped += 1
+                continue
+            status = item.get("status")
+            if not isinstance(status, str):
+                skipped += 1
+                continue
+            decision = item.get("decision")
+            outcome = _attempt_outcome(status, decision)
+            if outcome is None:
+                skipped += 1
+                continue
+            model = item.get("model")
+            model_key = model if isinstance(model, str) and model.strip() else "OpenCode default"
+            tier = item.get("tier")
+            tier_key = tier if isinstance(tier, str) and tier else default_tier
+            overall["attempts"] += 1
+            overall[outcome] += 1
+            _bump(by_model, model_key, outcome)
+            _bump(by_tier, tier_key, outcome)
+            if isinstance(decision, str) and decision in stop_reasons:
+                stop_reasons[decision] += 1
+                saw_stop = True
+            elif status == "blocked":
+                stop_reasons["blocked"] += 1
+                saw_stop = True
+        stopped = data.get("stopped")
+        if isinstance(stopped, dict):
+            decision = stopped.get("decision")
+            if isinstance(decision, str) and decision in stop_reasons and not saw_stop:
+                stop_reasons[decision] += 1
+
+    overall["success_rate"] = _success_rate(overall)
+    return {
+        "records": records,
+        "skipped": skipped,
+        "attempts": overall["attempts"],
+        "passed": overall["passed"],
+        "failed": overall["failed"],
+        "stopped": overall["stopped"],
+        "running": overall["running"],
+        "success_rate": overall["success_rate"],
+        "stop_reasons": stop_reasons,
+        "models": {key: by_model[key] for key in sorted(by_model)},
+        "tiers": {key: by_tier[key] for key in sorted(by_tier)},
+    }
+
+
+def render_report(report: dict[str, Any]) -> str:
+    lines = [
+        "# Attempts report",
+        "",
+        f"- Records: {report['records']} (skipped malformed: {report['skipped']})",
+        f"- Attempts: {report['attempts']}",
+        f"- Passed: {report['passed']}",
+        f"- Failed: {report['failed']}",
+        f"- Stopped: {report['stopped']}",
+        f"- Running: {report['running']}",
+        f"- Success rate: {report['success_rate']:.1f}%",
+        "",
+        "## Stop reasons",
+    ]
+    lines += [f"- {name}: {count}" for name, count in report["stop_reasons"].items()]
+    header = "| {label} | Attempts | Passed | Failed | Stopped | Running | Success rate |"
+    divider = "|---|---:|---:|---:|---:|---:|---:|"
+    for title, label, section in (("Models", "Model", "models"), ("Task tiers", "Tier", "tiers")):
+        lines += ["", f"## {title}", header.format(label=label), divider]
+        rows = report[section]
+        if not rows:
+            lines.append("| (none) | 0 | 0 | 0 | 0 | 0 | 0.0% |")
+            continue
+        for name, bucket in rows.items():
+            lines.append(
+                f"| {name} | {bucket['attempts']} | {bucket['passed']} | {bucket['failed']} | "
+                f"{bucket['stopped']} | {bucket['running']} | {bucket['success_rate']:.1f}% |"
+            )
+    return "\n".join(lines) + "\n"
+
+
 def emit(result: dict[str, Any], fmt: str) -> None:
     if fmt == "json":
         print(json.dumps(result, indent=2, ensure_ascii=False))
@@ -446,7 +615,7 @@ def emit(result: dict[str, Any], fmt: str) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="factory.attempts", description=__doc__.split("\n")[0])
     parser.add_argument("--board", type=Path, help="path to kanvas.json (searched upward by default)")
-    parser.add_argument("--format", choices=("text", "json"), default="text")
+    parser.add_argument("--format", choices=("text", "json"), default=None)
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--now", default=argparse.SUPPRESS, help="reference time (ISO 8601), for reproducible runs")
     parser.add_argument("--now", default=None, help="reference time (ISO 8601), for reproducible runs")
@@ -465,6 +634,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_record.add_argument("--model", help="model used for this attempt, if it changed or was not given at start")
     for name in ("check", "status", "reset"):
         sub.add_parser(name, parents=[common]).add_argument("task")
+    p_report = sub.add_parser("report", help="summarise recorded attempts (read-only)")
+    p_report.add_argument("--format", dest="report_format", choices=("markdown", "json"), default=None)
     args = parser.parse_args(argv)
 
     now = parse_iso(args.now) if args.now else utc_now()
@@ -473,6 +644,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     board = board_path(args.board)
     root = project_root(board)
     try:
+        if args.cmd == "report":
+            result_report = build_report(root, board)
+            report_format = args.report_format or ("json" if args.format == "json" else "markdown")
+            if report_format == "json":
+                print(json.dumps(result_report, indent=2, ensure_ascii=False))
+            else:
+                sys.stdout.write(render_report(result_report))
+            return 0
         task = check_task_id(args.task)
         if args.cmd == "start":
             # A human reply on the board unblocks a stopped task before the loop looks at it.
@@ -498,7 +677,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (LoopError, OSError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
-    emit({"task": task, **result}, args.format)
+    emit({"task": task, **result}, args.format or "text")
     return code
 
 
