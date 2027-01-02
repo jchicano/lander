@@ -59,7 +59,7 @@ Check it, fail-closed:
 ```bash
 .factory/run review_check --contract .factory/work/<ID>/contract.json --review .factory/work/<ID>/review.txt --task <ID>
 ```
-A missing criterion, a missing final verdict, or any FAIL fails the review. The task is then marked "waiting for the human" on the board with the reason; fix it or stop.
+A missing criterion, a missing final verdict, or any FAIL fails the review. `review_check` also counts each review round on the open attempt (`--max-review-rounds` on `attempts start`, default **2**). After a failed round below the cap it exits 1; fix the findings and go back to step 1, which runs another review. When the last allowed round fails, it exits **3**, closes the attempt as blocked and stops the task on the board with the findings: **stop there**, do not run a third review or another fix loop, and wait for the human to decide. Keep each round's review output (for example `review-1.txt`, `review-2.txt`) as evidence. For a human decision, the board question carries the reason and evidence path.
 
 ## 4. A PR with evidence
 ```bash

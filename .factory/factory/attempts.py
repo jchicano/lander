@@ -14,6 +14,9 @@ when to stop retrying:
   for a replan instead of starting another blind attempt. After the human decides (a new
   board reply or `attempts replan <ID>`), the correction window and attempt window start
   fresh.
+- **REVIEW CAP**: each `review_check` call for the task counts an independent review round on
+  the open attempt (`--max-review-rounds`, default 2). On the last allowed round, a failed
+  review closes the attempt as blocked and stops the task with the findings for the human.
 - **FAILED**: anything else; the next attempt gets the previous failure as feedback.
 
 After a human correction, a passing attempt must carry `--check "<check and proof>"`: the
@@ -68,6 +71,7 @@ from factory.loop_common import (
 DEFAULT_BUDGET_MINUTES = 90
 DEFAULT_MAX_ATTEMPTS = 4
 DEFAULT_MAX_CORRECTIONS = 2
+DEFAULT_MAX_REVIEW_ROUNDS = 2
 EXIT_STOPPED = 3
 KINDS = ("tests", "lint", "types", "check", "review", "integrity", "contract", "tooling", "other")
 STATUSES = ("passed", "failed", "blocked")
@@ -96,13 +100,18 @@ def signature(kind: str, message: str) -> str:
 
 
 def new_record(
-    task: str, budget_minutes: int, max_attempts: int, max_corrections: int = DEFAULT_MAX_CORRECTIONS
+    task: str,
+    budget_minutes: int,
+    max_attempts: int,
+    max_corrections: int = DEFAULT_MAX_CORRECTIONS,
+    max_review_rounds: int = DEFAULT_MAX_REVIEW_ROUNDS,
 ) -> dict[str, Any]:
     return {
         "task": task,
         "budget_minutes": budget_minutes,
         "max_attempts": max_attempts,
         "max_corrections": max_corrections,
+        "max_review_rounds": max_review_rounds,
         "first_started_at": None,
         "attempts": [],
         "corrections": [],
@@ -119,6 +128,10 @@ def window_attempts(record: dict[str, Any]) -> list[dict[str, Any]]:
 
 def max_corrections(record: dict[str, Any]) -> int:
     return int(record.get("max_corrections", DEFAULT_MAX_CORRECTIONS) or DEFAULT_MAX_CORRECTIONS)
+
+
+def max_review_rounds(record: dict[str, Any]) -> int:
+    return int(record.get("max_review_rounds", DEFAULT_MAX_REVIEW_ROUNDS) or DEFAULT_MAX_REVIEW_ROUNDS)
 
 
 def correction_count(record: dict[str, Any]) -> int:
@@ -184,6 +197,7 @@ def write_summary(folder: Path, run: dict[str, Any]) -> None:
         f"- Kind: {run.get('kind') or '-'}",
         f"- Decision: {run.get('decision') or '-'}",
         f"- Model: {run.get('model') or 'OpenCode default'}",
+        f"- Review rounds: {run.get('review_rounds', 0)}",
         "",
         "## Message",
         "",
@@ -226,8 +240,11 @@ def start(
     now: datetime,
     model: str | None = None,
     max_corrections_limit: int = DEFAULT_MAX_CORRECTIONS,
+    max_review_rounds_limit: int = DEFAULT_MAX_REVIEW_ROUNDS,
 ) -> tuple[int, dict[str, Any]]:
-    record = load_record(root, task) or new_record(task, budget_minutes, max_attempts, max_corrections_limit)
+    record = load_record(root, task) or new_record(
+        task, budget_minutes, max_attempts, max_corrections_limit, max_review_rounds_limit
+    )
     if record.get("stopped"):
         return EXIT_STOPPED, {"decision": record["stopped"]["decision"], "reason": record["stopped"]["reason"]}
     current = open_attempt(record)
@@ -266,6 +283,7 @@ def start(
         "branch": git(root, "rev-parse", "--abbrev-ref", "HEAD"),
         "head": git(root, "rev-parse", "--short", "HEAD"),
         "previous_failure": previous.get("message") if previous else None,
+        "review_rounds": 0,
     }
     if model:
         attempt["model"] = model
@@ -413,9 +431,24 @@ def status(root: Path, task: str, now: datetime) -> dict[str, Any]:
         "evidence": last.get("evidence"),
         "corrections": correction_count(record),
         "max_corrections": max_corrections(record),
+        "max_review_rounds": max_review_rounds(record),
+        "review_rounds": int(last.get("review_rounds", 0) or 0),
         "needs_check": bool(pending_check(record)),
         "history": [
-            {k: a.get(k) for k in ("number", "status", "kind", "decision", "message", "evidence", "model", "check")}
+            {
+                k: a.get(k)
+                for k in (
+                    "number",
+                    "status",
+                    "kind",
+                    "decision",
+                    "message",
+                    "evidence",
+                    "model",
+                    "check",
+                    "review_rounds",
+                )
+            }
             for a in record["attempts"]
         ],
     }
@@ -580,6 +613,62 @@ def replan(root: Path, board: Path | None, task: str, note: str, now: datetime) 
         "corrections_reset": True,
         "posted": posted,
     }
+
+
+def review_round(
+    root: Path,
+    board: Path | None,
+    task: str,
+    passed: bool,
+    problems: Sequence[str],
+    evidence: str = "",
+    now: datetime | None = None,
+) -> tuple[int, dict[str, Any]]:
+    """Count an independent review round on the open attempt and stop when the cap is reached.
+
+    The first rounds are normal feedback: a failed review returns (0, info) so the caller exits
+    with its usual failure and the agent can fix the findings. Once the attempt uses its last
+    review round (`--max-review-rounds`, default 2) and it still fails, the attempt is closed as
+    blocked and the task is stopped on the board with the findings: the agent must escalate to
+    the human instead of starting another fix-and-review loop in the same attempt.
+
+    Returns (EXIT_STOPPED, info) when the cap stopped the task; (0, info) otherwise. Without an
+    attempts record or an open attempt the review is untracked and still returns (0, ...).
+    """
+    record = load_record(root, task)
+    if record is None:
+        return 0, {"tracked": False}
+    current = open_attempt(record)
+    if current is None:
+        return 0, {"tracked": False}
+    limit = max_review_rounds(record)
+    rounds = int(current.get("review_rounds", 0) or 0) + 1
+    current["review_rounds"] = rounds
+    info: dict[str, Any] = {
+        "tracked": True,
+        "rounds": rounds,
+        "max_review_rounds": limit,
+        "decision": "passed" if passed else "continue",
+    }
+    if passed:
+        save_record(root, task, record)
+        return 0, info
+    if rounds >= limit:
+        save_record(root, task, record)
+        moment = now or utc_now()
+        findings = "; ".join(str(problem) for problem in problems if str(problem).strip())
+        message = (
+            f"independent review still failed after {rounds} round(s) (max {limit}); "
+            f"escalate to the human instead of another fix loop: {findings[:800]}"
+        )
+        if evidence:
+            message += f". Evidence: {evidence}"
+        _, stopped = record_result(root, board, task, "blocked", "review", message, None, moment)
+        info["decision"] = "stopped"
+        info["stopped"] = stopped
+        return EXIT_STOPPED, info
+    save_record(root, task, record)
+    return 0, info
 
 
 def apply_human_feedback(root: Path, board: Path | None) -> list[str]:
@@ -811,6 +900,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_start.add_argument("--budget-minutes", type=int, default=DEFAULT_BUDGET_MINUTES)
     p_start.add_argument("--max-attempts", type=int, default=DEFAULT_MAX_ATTEMPTS)
     p_start.add_argument("--max-corrections", type=int, default=DEFAULT_MAX_CORRECTIONS)
+    p_start.add_argument("--max-review-rounds", type=int, default=DEFAULT_MAX_REVIEW_ROUNDS)
     p_start.add_argument("--model", help="model used for this attempt (from model_routing select)")
     p_record = sub.add_parser("record", parents=[common], help="record how the open attempt ended")
     p_record.add_argument("task")
@@ -848,12 +938,27 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         task = check_task_id(args.task)
         if args.cmd == "start":
-            if args.budget_minutes < 0 or args.max_attempts < 1 or args.max_corrections < 1:
-                raise LoopError("--budget-minutes must be >= 0 and --max-attempts and --max-corrections >= 1")
+            if (
+                args.budget_minutes < 0
+                or args.max_attempts < 1
+                or args.max_corrections < 1
+                or args.max_review_rounds < 1
+            ):
+                raise LoopError(
+                    "--budget-minutes must be >= 0 and --max-attempts, --max-corrections and --max-review-rounds >= 1"
+                )
             # A human reply on the board unblocks a stopped task before the loop looks at it.
             human_unblock(root, board, task, now)
             code, result = start(
-                root, board, task, args.budget_minutes, args.max_attempts, now, args.model, args.max_corrections
+                root,
+                board,
+                task,
+                args.budget_minutes,
+                args.max_attempts,
+                now,
+                args.model,
+                args.max_corrections,
+                args.max_review_rounds,
             )
         elif args.cmd == "record":
             if args.log is not None and not args.log.is_file():

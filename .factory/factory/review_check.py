@@ -12,10 +12,16 @@ criterion is PASS, and the final verdict is PASS. Anything missing, duplicated, 
 fails. A failed review is posted on the Kanvas task as a question, with the evidence path, so it
 shows on the panel.
 
+When `--task` names a task with an open attempt, each call counts one independent review round
+on that attempt (`--max-review-rounds` on `attempts start`, default 2). A failed review before
+the cap returns 1 so the agent can fix the findings. On the last round, a failed review closes
+the attempt as blocked and stops the task on the board with the findings: the agent must
+escalate to the human instead of looping.
+
     ocr review ... > review.txt    # or the factory-reviewer subagent's answer
     .factory/run review_check --contract .factory/work/QA-02/contract.json --review review.txt --task QA-02
 
-Exit codes: 0 pass, 1 fail, 2 usage error.
+Exit codes: 0 pass, 1 fail, 2 usage error, 3 stopped (review round cap reached; human needed).
 """
 
 from __future__ import annotations
@@ -29,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from factory.contract import ContractError, load_contract
-from factory.loop_common import board_path, surface
+from factory.loop_common import board_path, project_root, surface
 
 CRITERION_RE = re.compile(r"^\s*(?:[-*]\s*)?`?FACTORY_CRITERION\s+(\d+)`?\s*:\s*`?(PASS|FAIL)`?\b\s*[-:]?\s*(.*)$")
 VERDICT_RE = re.compile(r"^\s*(?:[-*]\s*)?`?FACTORY_REVIEW`?\s*:\s*`?(PASS|FAIL)`?\b")
@@ -110,22 +116,47 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     result = evaluate(text, contract.done_when, args.reviewer_exit)
+    board = board_path(args.board)
+    tracking: dict[str, object] | None = None
+    stopped = False
+    if args.task and board is not None and board.is_file():
+        from factory.attempts import EXIT_STOPPED, review_round
+
+        code, tracked = review_round(
+            project_root(board), board, args.task.upper(), result.passed, result.problems, args.evidence
+        )
+        if tracked.get("tracked"):
+            tracking = tracked
+        stopped = code == EXIT_STOPPED
     posted = None
-    if not result.passed and args.task:
+    if not result.passed and args.task and not stopped:
         reason = "REVIEW: the independent review did not pass: " + "; ".join(result.problems)
         if args.evidence:
             reason += f". Evidence: {args.evidence}"
-        posted = surface(board_path(args.board), args.task.upper(), reason)
+        posted = surface(board, args.task.upper(), reason)
     if args.format == "json":
-        print(json.dumps({**result.to_dict(), "posted": posted}, indent=2, ensure_ascii=False))
+        data = {**result.to_dict(), "posted": posted}
+        if tracking is not None:
+            data["tracking"] = tracking
+        print(json.dumps(data, indent=2, ensure_ascii=False))
     elif result.passed:
         print(f"PASS: {len(contract.done_when)} criterion(s) passed and the final verdict is PASS")
     else:
         print("FAIL: the review does not pass", file=sys.stderr)
         for problem in result.problems:
             print(f"  - {problem}", file=sys.stderr)
+        if stopped and tracking is not None:
+            stop_info = tracking.get("stopped")
+            posted = stop_info.get("posted") if isinstance(stop_info, dict) else None
+            print(
+                f"  - STOPPED: {tracking.get('rounds')} review round(s) used (max "
+                f"{tracking.get('max_review_rounds')}); escalate to the human on the board instead of looping",
+                file=sys.stderr,
+            )
         if posted:
             print(f"  - {posted}", file=sys.stderr)
+    if stopped:
+        return 3
     return 0 if result.passed else 1
 
 
