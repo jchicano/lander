@@ -5,8 +5,9 @@ two questions for the agent and for the watcher:
 
 - which tasks are ready to start (approved, dependencies done), as `kanvas_sync ready`;
 - which tasks are ready to resume because the human replied: a new human note on a task in
-  progress, in review, or stopped by the loop (STALL, BUDGET, BLOCKED), or a task the human sent
-  back from review to todo;
+  progress, in review, or stopped by the loop (STALL, BUDGET, BLOCKED), a task the human sent
+  back from review to todo, or a task waiting for a replan decision after a second correction
+  (shown only once the human replies or runs `attempts replan`);
 - which proposals have unread human comments, so the planner can answer or revise them before
   approval (`kanvas_sync proposal-feedback`).
 
@@ -105,7 +106,9 @@ def returned_from_review(root: Path, task: dict[str, Any]) -> bool:
     if isinstance(seen, dict) and seen.get("returned"):
         return True
     record = attempt_record(root, task_id)
-    return bool(record and record.get("returned"))
+    if not record:
+        return False
+    return bool(record.get("returned")) or bool(record.get("delivered") and not record.get("return_handled"))
 
 
 def has_worked(root: Path, task_id: str) -> bool:
@@ -125,6 +128,7 @@ def passed_attempt_without_delivery(root: Path, task_id: str) -> bool:
 
 
 def actionable(root: Path, board: Path) -> dict[str, list[dict[str, Any]]]:
+    from factory.attempts import DEFAULT_MAX_CORRECTIONS, correction_count, max_corrections
     from factory.needs_you import open_question
 
     data = load_board(board)
@@ -139,30 +143,43 @@ def actionable(root: Path, board: Path) -> dict[str, list[dict[str, Any]]]:
             continue
         if not has_contract(task):
             continue
-        if open_question(task):
+        record = attempt_record(root, task_id)
+        resume_flag = bool(record.get("resume_after_replan")) if isinstance(record, dict) else False
+        if open_question(task) and not resume_flag:
             # The agent asked the human and is waiting for the reply; a passed attempt alone
             # must not make it resume in a loop (for example after the task was reopened).
             continue
         notes = pending_notes(root, task)
         stopped = stopped_decision(root, task_id)
+        replan = stopped == "replan"
+        if replan and not notes:
+            # The rework stop waits for an explicit replan decision from the human; the correction
+            # that triggered it is not offered as fresh feedback.
+            continue
         returned = returned_from_review(root, task)
         worked = has_worked(root, task_id)
         passed = state == "doing" and passed_attempt_without_delivery(root, task_id)
         if state == "todo":
             # A todo task is actionable only when it is ready; it is a resume when work exists.
-            if task_id not in ready_ids or not (returned or notes or worked):
+            if task_id not in ready_ids or not (returned or notes or worked or resume_flag):
                 continue
-        elif not notes and not passed:
+        elif not notes and not passed and not resume_flag:
             continue
-        if state == "review" and not notes:
+        if state == "review" and not notes and not resume_flag:
             continue
+        pending = record.get("correction_pending") if isinstance(record, dict) else None
+        needs_check = isinstance(pending, dict)
         reasons = []
-        if returned:
+        if returned and not replan:
             reasons.append("returned from review")
-        if stopped:
+        if (replan and notes) or resume_flag:
+            reasons.append("replan decision received")
+        if stopped and not replan:
             reasons.append(f"stopped ({stopped})")
         if notes:
             reasons.append(f"{len(notes)} unread human note(s)")
+        if needs_check:
+            reasons.append("human correction: turn it into a check with the correct skill")
         if passed:
             reasons.append("previous attempt passed; delivery unfinished")
         if not reasons:
@@ -176,6 +193,9 @@ def actionable(root: Path, board: Path) -> dict[str, list[dict[str, Any]]]:
                 "returned": returned,
                 "reason": ", ".join(reasons),
                 "branch": f"factory/{task['id']}",
+                "corrections": correction_count(record) if isinstance(record, dict) else 0,
+                "correction_limit": max_corrections(record) if isinstance(record, dict) else DEFAULT_MAX_CORRECTIONS,
+                "needs_check": needs_check,
                 "notes": [{"at": n.get("at"), "text": str(n.get("text", ""))} for n in notes],
             }
         )

@@ -57,8 +57,23 @@ Read the lessons (`.factory/run lessons list`). Do not propose work that an acti
 Every proposal starts from something you can point to with a file:line or the output of a command:
 - `make check` or its coverage report: untested branches, type or lint warnings.
 - Reproducible bugs: a case that currently gives a wrong result (write down the command that shows it).
-- Rules that keep coming up in reviews or in `AGENTS.md` but are not yet a deterministic check (these are the most valuable: they turn prose into CI).
+- Rules that keep coming up in reviews or in `AGENTS.md` but are not yet a deterministic check (these are the most valuable: they turn prose into CI). `lessons check-candidates` lists the active lessons that recur; human review corrections are captured automatically as candidates.
 - Duplication or coupling that breaks the layers in `factory.policy.json`.
+- **Loop speed:** time `make check` and its component steps (`make test`, lint, typecheck) on the
+  current machine. If it is slow for the project size (for example tens of seconds when tests are
+  mostly unit tests), or `docs/VERIFY.md` has no fast targeted commands, propose speeding up the
+  inner loop: caching, splitting/sharding tests, parallelizing independent steps, or upgrading a
+  slow legacy tool. Record the before/after measurement in the contract.
+- **Test-suite gardening (lean):** scan the tests for brittle patterns: assertions tightly
+  coupled to implementation details or exact markup, mocks that pretend to be the real
+  environment, tautological tests, and low-value coverage of internal tools. Agents copy what
+  they see. A pruning proposal must first keep or add behavior/E2E coverage for the critical
+  flows in `docs/VERIFY.md`, prove the trimmed suite still catches regressions (for example
+  plant a known bug or use a mutation), and remember that removing assertions is tier-2.
+- **Robust verification gaps:** invariants that only have hand-written edge-case tests where a
+  property/fuzz test would fit (fast-check in JS, Hypothesis in Python, Go fuzzing); and critical
+  UI journeys in `docs/VERIFY.md` with no browser QA flow or captured evidence. Mention TLA+ only
+  for genuinely concurrent core state machines, not for ordinary app code.
 
 Drop anything cosmetic and anything you cannot verify with a command.
 
@@ -82,6 +97,11 @@ Choose the tier by how hard the change is to undo, not by how hard it is to make
 - `tier-2-review`: undoing it takes cleanup (shared helpers, dependencies, internal APIs).
 - `tier-3-human`: it cannot be undone, or it touches something sensitive (migrations, auth, security, money, deletions, CI).
 When in doubt, pick the higher tier. The risk gate never lowers the tier you declare.
+
+For a task that changes tests, CI, linting, or tooling, include a non-functional time criterion
+alongside the behavior criterion, for example
+`"cmd: make check"` plus `"check: make check finishes in under 60s on this machine (before: 102s; after: 17.5s)"`.
+A change that makes the agent's inner loop slower needs a measured reason.
 
 ## 4. Propose everything at once and stop
 ```bash

@@ -158,10 +158,11 @@ def open_question(task: dict[str, Any]) -> str:
 
 
 STOPPED_LABELS = {
-    "stall": "stalled: the same failure happened twice in a row",
+    "stall": "stalled: the same failure happened twice in this attempt window",
     "budget": "out of time budget",
     "attempts": "out of attempts",
     "blocked": "blocked: the agent needs a decision",
+    "replan": "needs replan: the human corrected this task twice",
 }
 
 
@@ -176,11 +177,13 @@ def stopped_items(root: Path, board: dict[str, Any] | None, answered: set[str] |
     for record in all_records(root):
         stopped = record.get("stopped")
         task = str(record.get("task", "")).upper()
-        if not isinstance(stopped, dict) or states.get(task) in ("done", "review"):
+        decision = str(stopped.get("decision", "")) if isinstance(stopped, dict) else ""
+        if not isinstance(stopped, dict) or states.get(task) == "done":
+            continue
+        if states.get(task) == "review" and decision != "replan":
             continue
         if answered and task in answered:
             continue
-        decision = str(stopped.get("decision", ""))
         why = str(stopped.get("reason", "")) or STOPPED_LABELS.get(decision, decision)
         items.append(Item("stopped", task, titles.get(task, ""), why))
     return items

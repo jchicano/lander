@@ -4,11 +4,20 @@ The agent (or the automation that runs it) tells the loop when an attempt starts
 ended. The loop keeps that state on disk, so it survives crashes and new sessions, and decides
 when to stop retrying:
 
-- **STALL**: an attempt fails with the same failure as the attempt before it (same kind and
-  same normalized message). Retrying the same thing a third time is not worth it.
+- **STALL**: an attempt fails with the same kind and normalized message as an earlier failed
+  attempt in the current attempt window, even if other failures happened in between. Retrying
+  the same thing again is not worth it.
 - **BUDGET**: the task used its time (`--budget-minutes`, default 90) or its attempts
   (`--max-attempts`, default 4).
+- **REWORK**: the human corrected the task twice (`--max-corrections`, default 2): a return
+  from review or a correction note after work started. The second correction stops the task
+  for a replan instead of starting another blind attempt. After the human decides (a new
+  board reply or `attempts replan <ID>`), the correction window and attempt window start
+  fresh.
 - **FAILED**: anything else; the next attempt gets the previous failure as feedback.
+
+After a human correction, a passing attempt must carry `--check "<check and proof>"`: the
+correction becomes a deterministic check before the task can move on.
 
 Every stop is posted to the Kanvas board: on a task in progress it becomes a question, so the
 board shows "waiting for the human" with the reason and the evidence path. Nothing needs a
@@ -20,12 +29,13 @@ the command output, and `SUMMARY.md`.
     .factory/run attempts start QA-02
     .factory/run attempts check QA-02                       # budget; exit 3 when it is spent
     .factory/run attempts record QA-02 --status failed --kind tests --message "test_total fails" --log out.txt
-    .factory/run attempts record QA-02 --status passed
+    .factory/run attempts record QA-02 --status passed --check "tests/test_x.py fails before the fix"
     .factory/run attempts status QA-02
+    .factory/run attempts replan QA-02 --note "split the task"  # after a REWORK stop
     .factory/run attempts reset QA-02                       # after you answered on the board
     .factory/run attempts report [--format json]             # read-only summary of recorded attempts
 
-Exit codes: 0 continue, 3 stopped (stall, budget, or attempts exhausted), 2 usage or state error.
+Exit codes: 0 continue, 3 stopped (stall, budget, attempts exhausted, or rework), 2 usage or state error.
 """
 
 from __future__ import annotations
@@ -57,6 +67,7 @@ from factory.loop_common import (
 
 DEFAULT_BUDGET_MINUTES = 90
 DEFAULT_MAX_ATTEMPTS = 4
+DEFAULT_MAX_CORRECTIONS = 2
 EXIT_STOPPED = 3
 KINDS = ("tests", "lint", "types", "check", "review", "integrity", "contract", "tooling", "other")
 STATUSES = ("passed", "failed", "blocked")
@@ -84,13 +95,18 @@ def signature(kind: str, message: str) -> str:
     return f"{kind}|{text[:240]}"
 
 
-def new_record(task: str, budget_minutes: int, max_attempts: int) -> dict[str, Any]:
+def new_record(
+    task: str, budget_minutes: int, max_attempts: int, max_corrections: int = DEFAULT_MAX_CORRECTIONS
+) -> dict[str, Any]:
     return {
         "task": task,
         "budget_minutes": budget_minutes,
         "max_attempts": max_attempts,
+        "max_corrections": max_corrections,
         "first_started_at": None,
         "attempts": [],
+        "corrections": [],
+        "correction_window_start": 0,
         "stopped": None,
     }
 
@@ -99,6 +115,35 @@ def window_attempts(record: dict[str, Any]) -> list[dict[str, Any]]:
     """Attempts since the last human unblock: the budget and the attempt limit count only these."""
     start = int(record.get("window_start", 0) or 0)
     return list(record["attempts"][start:])
+
+
+def max_corrections(record: dict[str, Any]) -> int:
+    return int(record.get("max_corrections", DEFAULT_MAX_CORRECTIONS) or DEFAULT_MAX_CORRECTIONS)
+
+
+def correction_count(record: dict[str, Any]) -> int:
+    """Human corrections since the last replan: the rework limit counts only these."""
+    events = record.get("corrections")
+    total = len(events) if isinstance(events, list) else 0
+    start = int(record.get("correction_window_start", 0) or 0)
+    return max(0, total - start)
+
+
+def pending_check(record: dict[str, Any]) -> dict[str, Any] | None:
+    pending = record.get("correction_pending")
+    return pending if isinstance(pending, dict) else None
+
+
+def mark_delivered(root: Path, task: str) -> bool:
+    """Remember that the task was handed over for review, so a later return counts as a correction
+    even when the watcher snapshot is not running (for example inside T3 native workflows)."""
+    record = load_record(root, task.upper())
+    if record is None:
+        return False
+    record["delivered"] = True
+    record["return_handled"] = False
+    save_record(root, task.upper(), record)
+    return True
 
 
 def used_seconds(record: dict[str, Any], now: datetime) -> float:
@@ -146,6 +191,8 @@ def write_summary(folder: Path, run: dict[str, Any]) -> None:
     ]
     if run.get("previous_failure"):
         lines += ["", "## Previous failure (feedback for this attempt)", "", run["previous_failure"]]
+    if run.get("check"):
+        lines += ["", "## Check added or verified", "", str(run["check"])]
     if run.get("log"):
         lines += ["", "## Output", "", "See `output.log` in this folder."]
     (folder / "SUMMARY.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -178,8 +225,9 @@ def start(
     max_attempts: int,
     now: datetime,
     model: str | None = None,
+    max_corrections_limit: int = DEFAULT_MAX_CORRECTIONS,
 ) -> tuple[int, dict[str, Any]]:
-    record = load_record(root, task) or new_record(task, budget_minutes, max_attempts)
+    record = load_record(root, task) or new_record(task, budget_minutes, max_attempts, max_corrections_limit)
     if record.get("stopped"):
         return EXIT_STOPPED, {"decision": record["stopped"]["decision"], "reason": record["stopped"]["reason"]}
     current = open_attempt(record)
@@ -188,13 +236,17 @@ def start(
         current["resumed"] = int(current.get("resumed", 0)) + 1
         if model:
             current["model"] = model
+        record["resume_after_replan"] = False
         save_record(root, task, record)
-        return 0, {
+        result: dict[str, Any] = {
             "decision": "resume",
             "attempt": current["number"],
             "evidence": current["evidence"],
             "model": current.get("model"),
         }
+        if pending_check(record):
+            result["needs_check"] = True
+        return 0, result
     spent, detail = budget_state(record, now)
     if spent:
         return stop(root, board, task, record, "budget", f"BUDGET: {detail}", now)
@@ -219,11 +271,12 @@ def start(
         attempt["model"] = model
     record["attempts"].append(attempt)
     record["first_started_at"] = record.get("first_started_at") or iso(now)
+    record["resume_after_replan"] = False
     save_record(root, task, record)
     run = {"task": task, "attempt": number, "status": "running", **attempt}
     write_json(folder / "run.json", run)
     write_summary(folder, run)
-    return 0, {
+    result = {
         "decision": "start",
         "attempt": number,
         "evidence": attempt["evidence"],
@@ -231,6 +284,9 @@ def start(
         "budget": detail,
         "model": attempt.get("model"),
     }
+    if pending_check(record):
+        result["needs_check"] = True
+    return 0, result
 
 
 def record_result(
@@ -243,6 +299,7 @@ def record_result(
     log: Path | None,
     now: datetime,
     model: str | None = None,
+    check: str | None = None,
 ) -> tuple[int, dict[str, Any]]:
     record = load_record(root, task)
     if record is None:
@@ -250,6 +307,11 @@ def record_result(
     current = open_attempt(record)
     if current is None:
         raise LoopError(f"no open attempt for {task}: run 'attempts start {task}' first")
+    if status == "passed" and pending_check(record) and not (check or "").strip():
+        raise LoopError(
+            f"{task} has a pending human correction: use the correct skill, add a check that fails on the old "
+            'behavior, and pass --check "<what enforces it and how you proved it>"'
+        )
     started = parse_iso(current["started_at"]) or now
     current.update(
         ended_at=iso(now),
@@ -261,6 +323,8 @@ def record_result(
     )
     if model:
         current["model"] = model
+    if check and check.strip():
+        current["check"] = check.strip()
     folder = root / current["evidence"]
     folder.mkdir(parents=True, exist_ok=True)
     if log is not None:
@@ -275,27 +339,28 @@ def record_result(
         decision, reason = "blocked", f"BLOCKED: {message or 'the agent needs a decision'}"
     else:
         sig = signature(kind, message)
-        previous = record["attempts"][-2] if len(record["attempts"]) >= 2 else None
         current["signature"] = sig
         spent, detail = budget_state(record, now)
-        unblocked_after_previous = int(record.get("window_start", 0) or 0) >= len(record["attempts"]) - 1
-        if (
-            previous is not None
-            and previous.get("status") == "failed"
-            and previous.get("signature") == sig
-            and not unblocked_after_previous
-        ):
+        window = window_attempts(record)
+        earlier = [
+            item
+            for item in window[:-1]
+            if isinstance(item, dict) and item.get("status") == "failed" and item.get("signature") == sig
+        ]
+        if earlier:
             decision = "stall"
-            reason = f"STALL: the same failure happened twice in a row ({kind}: {message.strip()[:200]})"
+            reason = f"STALL: the same failure happened again in this attempt window ({kind}: {message.strip()[:200]})"
         elif spent:
             decision, reason = "budget", f"BUDGET: {detail}"
-        elif len(window_attempts(record)) >= int(record.get("max_attempts", DEFAULT_MAX_ATTEMPTS)):
+        elif len(window) >= int(record.get("max_attempts", DEFAULT_MAX_ATTEMPTS)):
             decision = "attempts"
-            reason = f"BUDGET: {len(window_attempts(record))} attempts failed"
+            reason = f"BUDGET: {len(window)} attempts failed"
         else:
             reason = f"attempt {current['number']} failed; the next attempt gets this failure as feedback"
 
     current["decision"] = decision
+    if decision == "passed":
+        record["correction_pending"] = None
     save_record(root, task, record)
     if status == "failed":
         # Lessons are captured from evidence, never written free-form; a broken lessons file never
@@ -310,7 +375,7 @@ def record_result(
     write_json(folder / "run.json", run)
     write_summary(folder, run)
 
-    if decision in ("stall", "budget", "attempts", "blocked"):
+    if decision in STOP_DECISIONS and decision != "replan":
         code, result = stop(root, board, task, record, decision, reason, now)
         result["evidence"] = current["evidence"]
         return code, result
@@ -346,19 +411,36 @@ def status(root: Path, task: str, now: datetime) -> dict[str, Any]:
         "reason": record["stopped"]["reason"] if record.get("stopped") else "",
         "budget": detail,
         "evidence": last.get("evidence"),
+        "corrections": correction_count(record),
+        "max_corrections": max_corrections(record),
+        "needs_check": bool(pending_check(record)),
         "history": [
-            {k: a.get(k) for k in ("number", "status", "kind", "decision", "message", "evidence", "model")}
+            {k: a.get(k) for k in ("number", "status", "kind", "decision", "message", "evidence", "model", "check")}
             for a in record["attempts"]
         ],
     }
 
 
+def _last_agent_note(task: dict[str, Any]) -> str:
+    notes = task.get("notes")
+    for note in reversed(notes if isinstance(notes, list) else []):
+        if isinstance(note, dict) and str(note.get("by", "")).strip().lower() != "human":
+            return str(note.get("text", ""))
+    return ""
+
+
 def human_unblock(root: Path, board: Path | None, task: str, now: datetime | None = None) -> dict[str, Any] | None:
     """Let a stopped or questioned task continue after the human replied on the board.
 
-    Clears the stop, starts a fresh budget and attempt window, and resets the stall comparison,
-    while keeping every attempt and its evidence. Idempotent: the same human notes unblock once.
-    Returns the unblock event, or None when there was nothing new from the human.
+    A reply that corrects delivered or in-progress work (a return from review, a review note, or a
+    correction note) counts against `--max-corrections` (default 2). The first correction is
+    accepted and marks the task as needing a deterministic check on its next passing attempt. The
+    second correction stops the task with REWORK for a replan instead of starting another blind
+    attempt; a further human reply or `attempts replan` resets the correction window.
+
+    Otherwise clears the stop, starts a fresh budget and attempt window, and resets the stall
+    comparison, while keeping every attempt and its evidence. Idempotent: the same human notes
+    unblock once. Returns the unblock event, or None when there was nothing new from the human.
     """
     from factory.feedback import load_acked, note_key, returned_from_review, unread_human_notes
     from factory.kanvas_sync import load_board, task_map
@@ -376,25 +458,128 @@ def human_unblock(root: Path, board: Path | None, task: str, now: datetime | Non
     acked = set(load_acked(root).get(task_id, []))
     seen = set(record.get("unblock_notes", [])) | acked
     fresh = [k for k in keys if k not in seen]
+    fresh_notes = [n for n in notes if note_key(n) in fresh]
     stopped = record.get("stopped")
-    returned = board_task is not None and returned_from_review(root, board_task) and not record.get("return_handled")
-    if not fresh and not (stopped and returned):
+    stopped_decision = str(stopped.get("decision", "")) if isinstance(stopped, dict) else ""
+    returned_new = (
+        board_task is not None and returned_from_review(root, board_task) and not record.get("return_handled")
+    )
+    if not fresh and not returned_new:
         return None
     moment = now or utc_now()
-    event = {
-        "at": iso(moment),
-        "was_stopped": stopped.get("decision") if isinstance(stopped, dict) else None,
+    at = iso(moment)
+    state = str(board_task.get("state", "")) if board_task else ""
+    event: dict[str, Any] = {
+        "at": at,
+        "was_stopped": stopped_decision or None,
         "notes": [str(n.get("text", "")) for n in notes],
     }
     record.setdefault("unblocks", []).append(event)
     record["unblock_notes"] = sorted(seen | set(keys))
+
+    if stopped_decision == "replan":
+        # A fresh human message after a rework stop is the replan decision itself: start over
+        # with a fresh correction window instead of counting another strike.
+        record["window_start"] = len(record["attempts"])
+        record["correction_window_start"] = len(record.get("corrections", []))
+        record["correction_pending"] = None
+        record["stopped"] = None
+        record["resume_after_replan"] = True
+        event["replanned"] = True
+        note_text = event["notes"][-1] if event["notes"] else ""
+        record.setdefault("replans", []).append({"at": at, "note": note_text, "was_stopped": "replan"})
+        if returned_new:
+            record["return_handled"] = True
+            event["returned"] = True
+        save_record(root, task, record)
+        return event
+
+    last_agent = _last_agent_note(board_task) if board_task else ""
+    answers_agent_question = bool(fresh) and (
+        stopped_decision == "blocked"
+        or (not stopped_decision and state == "doing" and last_agent.strip().startswith("Question:"))
+    )
+    is_correction = returned_new or (
+        bool(fresh)
+        and not answers_agent_question
+        and state in ("review", "doing", "todo")
+        and (state == "review" or bool(record.get("attempts")))
+    )
+    if is_correction:
+        kind = "return" if returned_new else ("review-note" if state == "review" else "note")
+        texts = [str(n.get("text", "")) for n in fresh_notes if str(n.get("text", "")).strip()]
+        record.setdefault("corrections", []).append({"at": at, "kind": kind, "notes": texts})
+        for text in texts:
+            try:
+                from factory.lessons import capture
+
+                capture(root, task_id, "review", text, f"kanvas note {task_id} {at}", moment.strftime("%Y-%m-%d"))
+            except (LoopError, OSError, ValueError):
+                pass
+        count = correction_count(record)
+        limit = max_corrections(record)
+        event["correction"] = True
+        event["kind"] = kind
+        event["correction_count"] = count
+        if count >= limit:
+            record["correction_pending"] = None
+            reason = (
+                f"REWORK: {count} human corrections on {task_id}; do not retry blindly. "
+                "Choose one on the board: turn the correction into a deterministic check (correct skill), "
+                "split or rewrite the contract, change the approach or model, or abandon. "
+                f"After deciding, reply on the task or run .factory/run attempts replan {task_id}."
+            )
+            posted = surface(board, task_id, reason) if board is not None else "not posted"
+            record["stopped"] = {"decision": "replan", "reason": reason, "at": at, "posted": posted}
+            event["stopped"] = "replan"
+            event["reason"] = reason
+            if returned_new:
+                record["return_handled"] = True
+                event["returned"] = True
+            save_record(root, task, record)
+            return event
+        record["correction_pending"] = {"at": at, "kind": kind, "notes": texts, "count": count}
+        event["needs_check"] = True
+
     record["window_start"] = len(record["attempts"])
     record["stopped"] = None
-    if returned:
+    if returned_new:
         record["return_handled"] = True
         event["returned"] = True
     save_record(root, task, record)
     return event
+
+
+def replan(root: Path, board: Path | None, task: str, note: str, now: datetime) -> tuple[int, dict[str, Any]]:
+    """Clear a REWORK stop after the human decides how to proceed, starting a fresh window."""
+    record = load_record(root, task)
+    if record is None:
+        raise LoopError(f"no attempts recorded for {task}")
+    stopped = record.get("stopped")
+    if not (isinstance(stopped, dict) and stopped.get("decision") == "replan"):
+        raise LoopError(f"{task} has no REWORK stop to replan")
+    posted = ""
+    if board is not None and board.is_file():
+        from factory.loop_common import kanvas
+
+        ok, out = kanvas(board, "--as", "factory", "note", task, f"Replanned: {note.strip() or 'REWORK stop cleared'}")
+        posted = "note added" if ok else f"could not note: {out}"
+    record.setdefault("replans", []).append(
+        {"at": iso(now), "note": note.strip(), "was_stopped": "replan", "posted": posted}
+    )
+    record["window_start"] = len(record["attempts"])
+    record["correction_window_start"] = len(record.get("corrections", []))
+    record["correction_pending"] = None
+    record["stopped"] = None
+    record["resume_after_replan"] = True
+    save_record(root, task, record)
+    return 0, {
+        "decision": "replanned",
+        "task": task,
+        "window_start": record["window_start"],
+        "corrections_reset": True,
+        "posted": posted,
+    }
 
 
 def apply_human_feedback(root: Path, board: Path | None) -> list[str]:
@@ -413,7 +598,8 @@ def apply_human_feedback(root: Path, board: Path | None) -> list[str]:
             if record is not None and record.get("return_handled"):
                 record["return_handled"] = False
                 save_record(root, task_id, record)
-        if human_unblock(root, board, task_id) is not None:
+        event = human_unblock(root, board, task_id)
+        if event is not None and not event.get("stopped"):
             out.append(task_id)
     return out
 
@@ -433,7 +619,7 @@ def all_records(root: Path) -> list[dict[str, Any]]:
     return out
 
 
-STOP_DECISIONS = ("stall", "budget", "attempts", "blocked")
+STOP_DECISIONS = ("stall", "budget", "attempts", "blocked", "replan")
 
 
 def _empty_bucket() -> dict[str, Any]:
@@ -624,6 +810,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_start.add_argument("task")
     p_start.add_argument("--budget-minutes", type=int, default=DEFAULT_BUDGET_MINUTES)
     p_start.add_argument("--max-attempts", type=int, default=DEFAULT_MAX_ATTEMPTS)
+    p_start.add_argument("--max-corrections", type=int, default=DEFAULT_MAX_CORRECTIONS)
     p_start.add_argument("--model", help="model used for this attempt (from model_routing select)")
     p_record = sub.add_parser("record", parents=[common], help="record how the open attempt ended")
     p_record.add_argument("task")
@@ -632,8 +819,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_record.add_argument("--message", default="", help="the failure, in one line if possible")
     p_record.add_argument("--log", type=Path, help="command output to keep as evidence")
     p_record.add_argument("--model", help="model used for this attempt, if it changed or was not given at start")
+    p_record.add_argument(
+        "--check",
+        help="after a human correction: the deterministic check added and how it was proven to fail without the fix",
+    )
     for name in ("check", "status", "reset"):
         sub.add_parser(name, parents=[common]).add_argument("task")
+    p_replan = sub.add_parser("replan", parents=[common], help="clear a REWORK stop after deciding how to proceed")
+    p_replan.add_argument("task")
+    p_replan.add_argument("--note", default="", help="the replan decision, for the audit trail")
     p_report = sub.add_parser("report", help="summarise recorded attempts (read-only)")
     p_report.add_argument("--format", dest="report_format", choices=("markdown", "json"), default=None)
     args = parser.parse_args(argv)
@@ -654,21 +848,25 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         task = check_task_id(args.task)
         if args.cmd == "start":
+            if args.budget_minutes < 0 or args.max_attempts < 1 or args.max_corrections < 1:
+                raise LoopError("--budget-minutes must be >= 0 and --max-attempts and --max-corrections >= 1")
             # A human reply on the board unblocks a stopped task before the loop looks at it.
             human_unblock(root, board, task, now)
-            if args.budget_minutes < 0 or args.max_attempts < 1:
-                raise LoopError("--budget-minutes must be >= 0 and --max-attempts >= 1")
-            code, result = start(root, board, task, args.budget_minutes, args.max_attempts, now, args.model)
+            code, result = start(
+                root, board, task, args.budget_minutes, args.max_attempts, now, args.model, args.max_corrections
+            )
         elif args.cmd == "record":
             if args.log is not None and not args.log.is_file():
                 raise LoopError(f"log file not found: {args.log}")
             code, result = record_result(
-                root, board, task, args.status, args.kind, args.message, args.log, now, args.model
+                root, board, task, args.status, args.kind, args.message, args.log, now, args.model, args.check
             )
         elif args.cmd == "check":
             code, result = check(root, board, task, now)
         elif args.cmd == "status":
             code, result = 0, status(root, task, now)
+        elif args.cmd == "replan":
+            code, result = replan(root, board, task, args.note, now)
         else:
             path = attempts_path(root, task)
             existed = path.exists()

@@ -5,17 +5,34 @@ description: Final unfiltered verification, a second opinion from Open Code Revi
 
 # Verify and open the PR
 
+## 0. Keep the verification loop lean, fast, and robust
+Read `docs/VERIFY.md` first. Before the full gate, iterate with the fast, targeted commands it
+documents (one test file, one lint/type check) so each change gets a quick signal; the full
+`make check` is the gate, never a substitute for the quick loop.
+
+- **Lean tests:** write behavior tests for what the user/caller observes. Do not copy brittle
+  patterns (assertions on exact HTML/CSS internals, tautological mocks, fake environments the
+  agent invented). Prefer a real E2E or integration test for critical flows.
+- **Fast loop:** if `make check` or a check command is slow, do not silently absorb it: note the
+  time in the PR and propose a discovery task to speed it up (caching, splitting tests, faster
+  tools). Keep `make check` no slower than before unless the contract justifies it.
+- **Robust coverage:** when the change protects an invariant that holds for all inputs (money
+  parsing, import/export, rounding, validation), add a property or fuzz test if the project
+  already has the tool (fast-check, Hypothesis, Go fuzzing) or the contract approves adding it.
+  For UI changes, exercise the critical journey in a browser and keep evidence.
+
 ## 1. Full verification, uncompressed
 RTK summarizes output to save context; here you need every line.
 ```bash
 rtk bypass make check
 ```
-Also run every `cmd:` in the contract with `rtk bypass` and save a short summary of the output (last lines, result) in `.factory/work/<ID>/evidence.md`. Every `check:` needs its evidence: command + output, or a screenshot.
+Also run every `cmd:` in the contract with `rtk bypass` and save a short summary of the output (last lines, result) in `.factory/work/<ID>/evidence.md`. Every `check:` needs its evidence: command + output, or a screenshot or short recording for UI behavior (save it under `.factory/work/<ID>/` and reference it in the PR). If the change touches a browser flow, start the app on a free port (section 5), drive the journey from `docs/VERIFY.md` with a headless browser or the project's capture script, and keep the screenshot/recording as evidence.
 
 Check that the tests were not weakened, and record the outcome of the attempt:
 ```bash
 .factory/run judge_check --base "$base" --command "make check"
-.factory/run attempts record <ID> --status passed     # or --status failed with the failure
+.factory/run attempts record <ID> --status passed --check "<required after a human correction: check added and how it was proven>"
+# or --status failed with the failure
 ```
 
 ## 2. Computed risk, not declared risk

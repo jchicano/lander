@@ -573,6 +573,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.cmd == "finish":
             text = args.summary if args.summary is not None else args.summary_file.read_text(encoding="utf-8")
             print(run_kanvas(board_path, ["finish", args.id, "--stdin", "--as", args.agent], stdin=text), end="")
+            try:
+                from factory.attempts import mark_delivered
+
+                mark_delivered(board_path.parent, args.id)
+            except Exception:
+                pass
             return 0
         print(run_kanvas(board_path, ["note", args.id, args.text, "--as", args.agent]), end="")
         return 0

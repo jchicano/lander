@@ -26,6 +26,14 @@ answer or change request, and it is part of the contract for this run. A task th
 stopped (STALL, BUDGET, BLOCKED) is unblocked by that reply, so `attempts start` works again
 with a fresh budget and attempt window; the earlier attempts stay in `.factory/runs/`.
 
+A human correction is different from an answer to a question: when the task came back from
+review or has a correction note, `kanvas_sync actionable` marks it `needs_check` (or says
+"human correction"). Follow the `correct` skill before changing code: turn the correction
+into a deterministic check (architecture/policy, types/lint/CI, or a behavior test) and prove
+it fails on the old code. When you record the passing attempt, pass `--check "<check and proof>"`;
+the loop rejects a passing attempt without it. A second human correction stops the task with
+`REWORK` for a replan (see below).
+
 ```bash
 .factory/run recover <ID>          # continue an interrupted delivery instead of starting over
 .factory/run kanvas_sync ready
@@ -57,9 +65,12 @@ The output names the model and the OpenCode agent profile (`factory-coder` or `f
 
 At the start of every attempt, and again before each full `make check`:
 ```bash
-.factory/run attempts start <ID> --model "<model from model_routing, or omit for the OpenCode default>"   # exit 3: the task is stopped (stalled or out of budget); stop
+.factory/run attempts start <ID> --model "<model from model_routing, or omit for the OpenCode default>"   # exit 3: stopped (stalled, out of budget, or REWORK/replan); stop
 .factory/run attempts check <ID>   # exit 3: the time budget is spent; stop
 ```
+If `attempts start` exits 3 with `replan`, the human corrected this task twice: do not retry.
+The board question lists the choices (add a check, split or rewrite the contract, change the
+approach or model, or abandon). Wait for the human's reply or `attempts replan <ID>`.```
 If the task has no contract or is ambiguous, do not guess: run `.factory/run kanvas_sync note <ID> "Question: ..."` and stop.
 
 When you resume a task, continue from its branch and its `PROGRESS.md`; do not start over.
@@ -79,8 +90,9 @@ The `done_when` entries are your criteria. Every `cmd:` must exit 0; every `chec
 Write the test that demonstrates the requested behavior and check that it **fails for the right reason**. Commit it on its own only if the contract asks for that; otherwise it goes in with the fix.
 
 ## 3. The READ -> CHANGE -> RUN -> CLEAN loop
-- Small changes. After each one, run the quick checks; when an increment is done, run the full `make check`.
+- Small changes. During iteration use the fast, targeted commands documented in `docs/VERIFY.md`; when an increment is done, run the full `make check` exactly as CI does.
 - **Never edit, delete, skip, or weaken the test that judges your change** (no `skip`, no `# type: ignore`, no lowering coverage thresholds). The risk gate detects removed assertions and silencers and raises the tier. If you believe the test is wrong, stop and note it in Kanvas.
+- Write behavior tests, not tests coupled to the implementation or invented mocks; agents copy the patterns they find. If you spot a brittle test pattern, note it for discovery instead of copying it.
 - One atomic commit per green increment: `git commit -m "<ID>: <what changes>"`. No co-author trailers.
 - Use `rtk` to read long output; for the final verdict on a failure, use `rtk bypass <command>` so you do not miss any detail.
 
@@ -88,10 +100,10 @@ Write the test that demonstrates the requested behavior and check that it **fail
 After each full `make check` of an attempt, record the result. The loop keeps the history on disk, detects a repeated failure by itself, and posts the stop on the Kanvas board, so you never decide this by memory:
 ```bash
 .factory/run attempts record <ID> --status failed --kind tests --message "<first line of the failure>" --log .factory/work/<ID>/check.log
-.factory/run attempts record <ID> --status passed
+.factory/run attempts record <ID> --status passed --check "<check added after a human correction and how it was proven>"
 .factory/run attempts record <ID> --status blocked --message "<the decision you need>"
 ```
-Exit code 3 means the task is stopped: STALL (the same failure twice in a row), BUDGET (time or attempts spent), or BLOCKED. The task then shows "waiting for the human" on the board with the reason and the evidence path. **Stop there.** No blind third attempt.
+`--check` is required on a passing attempt after a human correction; after a `correct` skill pass it records what now enforces the correction. Exit code 3 means the task is stopped: STALL (a failure signature already seen in this attempt window), BUDGET (time or attempts spent), BLOCKED, or REWORK/replan (the second human correction: stop and let the human choose how to proceed). The task then shows "waiting for the human" on the board with the reason and the evidence path. **Stop there.** No blind third attempt.
 
 Record every failed attempt in the `PROGRESS.md` table as well. If the contract requires something outside your permissions or outside its scope, record it as `blocked`.
 
